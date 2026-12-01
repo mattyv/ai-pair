@@ -16,7 +16,7 @@ L, B, R, and F are lines, branches, regions, and functions covered. `-` is a
 file no tool measures; `test` is a test. Which spec covers which source file
 is in [specs/COVERAGE.md](specs/COVERAGE.md).
 
-Last updated: css, 2026-11-25.
+Last updated: css, 2026-12-01.
 
 | File | Type | Unit | Integration | TLC | Swift | Shell | CSS |
 |---|---|---|---|---|---|---|---|
@@ -89,14 +89,14 @@ Last updated: css, 2026-11-25.
 | `packages/audio-ui/test/local_connection.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-ui/test/native_output.integration.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-ui/test/packaging.integration.test.ts` | TypeScript | test | test | test | - | - | test |
-| `packages/audio-ui/test/reconnect_queue.e2e.test.ts` | TypeScript | test | - | test | - | - | - |
+| `packages/audio-ui/test/reconnect_queue.e2e.test.ts` | TypeScript | test | - | test | - | - | test |
 | `packages/audio-ui/test/sentence_pipeline.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-ui/test/speech_context_flow.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-ui/test/speech_host.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-ui/test/speech_host.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-ui/test/speech_restart_handshake.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-ui/test/speech_tempo_composed.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
-| `packages/audio-ui/test/view_slot.test.ts` | TypeScript | test | - | test | - | - | - |
+| `packages/audio-ui/test/view_slot.test.ts` | TypeScript | test | - | test | - | - | test |
 | `packages/audio-ui/test/worker_diagnostics.integration.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/core/src/bridge.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/core/src/config.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
@@ -339,7 +339,7 @@ Last updated: css, 2026-11-25.
 | `packages/vscode/test/attention_composed.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/calibration.test.ts` | TypeScript | test | test | test | test | test | test |
 | `packages/vscode/test/command_approval_composed.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
-| `packages/vscode/test/companion_reconnect.test.ts` | TypeScript | test | - | test | - | - | - |
+| `packages/vscode/test/companion_reconnect.test.ts` | TypeScript | test | - | test | - | - | test |
 | `packages/vscode/test/css.e2e.test.ts` | TypeScript | test | test | test | test | test | test |
 | `packages/vscode/test/demo.e2e.test.ts` | TypeScript | test | test | test | test | test | test |
 | `packages/vscode/test/demo.test.ts` | TypeScript | test | test | test | test | test | test |
@@ -384,6 +384,7 @@ Last updated: css, 2026-11-25.
 | `packages/vscode/test/integration_old_extension_dismissed.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_panel_paths.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_paths.ts` | TypeScript | test | test | test | test | - | test |
+| `packages/vscode/test/integration_paused_scroll.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/integration_player_faults.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_player_gap_paths.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_preserved_playback.ts` | TypeScript | test | test | test | - | - | test |
@@ -689,11 +690,11 @@ Last updated: css, 2026-11-25.
 | `specs/LocalAudioAdmission.tla` | TLA+ | - | - | 13 of 13 actions | - | - | - |
 | `specs/LocalAudioOwnership.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/LocalAudioOwnership.tla` | TLA+ | - | - | 14 of 14 actions | - | - | - |
+| `specs/LocalAudioReconnect.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/LocalAudioReconnect.tla` | TLA+ | - | - | 10 of 10 actions | - | - | - |
 | `specs/LocalFacepalm.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/LocalFacepalm.tla` | TLA+ | - | - | - | - | - | - |
 | `specs/LocalFacepalm_Service.cfg` | TLC config | - | - | - | - | - | - |
-| `specs/LocalAudioReconnect.cfg` | TLC config | - | - | - | - | - | - |
-| `specs/LocalAudioReconnect.tla` | TLA+ | - | - | 10 of 10 actions | - | - | - |
 | `specs/LocalPanelReplay.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/LocalPanelReplay.tla` | TLA+ | - | - | 7 of 7 actions | - | - | - |
 | `specs/LocalPanelReplay_Delivery.cfg` | TLC config | - | - | - | - | - | - |
