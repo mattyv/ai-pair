@@ -15,8 +15,11 @@ bash .claude/skills/reload-extension/scripts/reload.sh
 ```
 
 It runs the unit tests, deletes any `ai-pair-*.vsix` already at the repo root,
-packages `ai-pair-<version>.vsix` at the repo root, and installs it with
-`code --install-extension --force`. It stops at the first failure: a failing
+packages `ai-pair-<version>.vsix` and the Local Audio companion's
+`ai-pair-local-audio-<version>.vsix` at the repo root, and installs both with
+`code --install-extension --force`. The companion is packaged with the native
+audio helper the main build stages, so it can list and choose output devices.
+It stops at the first failure: a failing
 test is never installed.
 
 After it finishes, tell the programmer the two steps that cannot be scripted:
