@@ -224,8 +224,10 @@ class FakeFacepalmDaemon {
 
 /** Plays three question beats against a real Facepalm-shaped socket, through the real controller,
  * the real `FacepalmClient`, and the bundled relay, and checks the agent's actual rendered report
- * says the feeling and, when Facepalm sends it, where the programmer was looking (#143). */
-export async function facepalmPaths(api: Api, root: string): Promise<void> {
+ * says the feeling and, when Facepalm sends it, where the programmer was looking (#143).
+ * `stubsWarnings` is false when the caller is another extension: its `vscode.window` is its own
+ * API object, so stubbing it cannot see AI Pair's warnings, and the unavailable-menu check is skipped. */
+export async function facepalmPaths(api: Api, root: string, { stubsWarnings }: { stubsWarnings: boolean }): Promise<void> {
   const directory = process.env.AI_PAIR_FACEPALM_HOME;
   assert.ok(directory !== undefined, 'AI_PAIR_FACEPALM_HOME is not set for this run');
   await nativeClientPaths(directory);
@@ -253,7 +255,7 @@ export async function facepalmPaths(api: Api, root: string): Promise<void> {
         : process.platform === 'linux'
           ? ['/usr/bin/facepalm-menu', path.join(os.homedir(), '.local', 'facepalm', 'bin', 'facepalm-menu')]
           : [];
-    if (localMenus.every((menu) => !fs.existsSync(menu))) {
+    if (stubsWarnings && localMenus.every((menu) => !fs.existsSync(menu))) {
       const warningDescriptor = Object.getOwnPropertyDescriptor(vscode.window, 'showWarningMessage');
       assert.ok(warningDescriptor !== undefined);
       const warnings: string[] = [];

@@ -1635,7 +1635,7 @@ export async function run(): Promise<void> {
   await controllerPaths(api, root);
   await deferredSettlementPaths(api, root);
   await corePaths(api, root);
-  await facepalmPaths(api, root);
+  await facepalmPaths(api, root, { stubsWarnings: true });
   await extensionPaths(api, root);
   await panelPaths(api);
   await invalidCalibration(api);
