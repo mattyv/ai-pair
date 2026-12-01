@@ -2,7 +2,7 @@
 import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import type { Api } from '../src/extension';
-import { clickNotificationButton, expectNotification, expectNotificationGone } from './integration_notification';
+import { clickNotificationButton, expectNotification } from './integration_notification';
 
 /** Refuses a synthetic companion without committing it or starting its preview. */
 export async function run(): Promise<void> {
@@ -18,11 +18,18 @@ export async function run(): Promise<void> {
       'AI Pair and AI Pair Local Audio could not connect. The Local Audio extension sent an invalid response. See the AI Pair output for details.',
     );
     assert.ok((await vscode.commands.getCommands()).includes('aiPair.copyDiagnostics'));
-    // The warning's "Show output" opens AI Pair's output; acting on a button closes the warning.
-    await clickNotificationButton('Show output');
-    await expectNotificationGone(
-      'AI Pair and AI Pair Local Audio could not connect. The Local Audio extension sent an invalid response. See the AI Pair output for details.',
-    );
+    // The warning's "Copy diagnostics" copies the report that says what failed.
+    await vscode.env.clipboard.writeText('');
+    await clickNotificationButton('Copy diagnostics');
+    let copied = '';
+    for (let i = 0; i < 100 && copied === ''; i++) {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 50);
+      });
+      copied = await vscode.env.clipboard.readText();
+    }
+    const report: unknown = JSON.parse(copied);
+    assert.ok(report !== null && typeof report === 'object' && 'events' in report, 'Copy diagnostics did not copy the report');
     assert.equal(api.speechPageReady(), false);
     assert.equal(api.speechStatus(), undefined);
     await api.previewSpeech();

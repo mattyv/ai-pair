@@ -89,14 +89,6 @@ export async function expectNotification(expected: string): Promise<void> {
   );
 }
 
-/** Waits until the exact user-facing message is no longer shown, as after one of its buttons is clicked. */
-export async function expectNotificationGone(expected: string): Promise<void> {
-  await untilRenderer(
-    `!document.body.innerText.includes(${JSON.stringify(expected)})`,
-    `The workbench still shows the notification: ${expected}`,
-  );
-}
-
 /** Clicks a notification's button or action by its exact label or the start of its accessible name, which may add a keybinding, as the programmer would. */
 export async function clickNotificationButton(label: string): Promise<void> {
   const find = `[...document.querySelectorAll('.notification-list-item a')].find((b) => b.textContent === ${JSON.stringify(label)} || (b.getAttribute('aria-label') ?? '').startsWith(${JSON.stringify(label)}))`;
