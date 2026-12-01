@@ -9,8 +9,8 @@ readonly ROOT
 VERSION="$(node -p "require('${ROOT}/packages/vscode/package.json').version")"
 readonly VERSION
 readonly VSIX="${ROOT}/ai-pair-${VERSION}.vsix"
-COMPANION_VERSION="$(node -p \
-  "require('${ROOT}/packages/audio-ui/package.json').version")"
+readonly COMPANION_MANIFEST="${ROOT}/packages/audio-ui/package.json"
+COMPANION_VERSION="$(node -p "require('${COMPANION_MANIFEST}').version")"
 readonly COMPANION_VERSION
 readonly COMPANION_VSIX="${ROOT}/ai-pair-local-audio-${COMPANION_VERSION}.vsix"
 # The main build stages this machine's native audio helper here. Without it,
