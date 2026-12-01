@@ -60,6 +60,7 @@ import { vscodeCoveragePaths } from './integration_vscode_coverage_paths';
 import { diagnosticCoveragePaths } from './integration_diagnostic_coverage_paths';
 import { attentionPaths } from './integration_attention_paths';
 import { pausedScrollPaths } from './integration_paused_scroll';
+import { viewportEndPaths } from './integration_viewport_end';
 import { shortcutCommandPaths, shortcutLabelPaths } from './integration_shortcuts';
 
 const EXPECTED_TODOS = `export interface Todo {
@@ -279,6 +280,7 @@ export async function run(): Promise<void> {
   assert.ok(folder, 'no workspace folder is open');
   const root = folder.uri.fsPath;
   await pausedScrollPaths(api, root);
+  await viewportEndPaths(api, root);
   function file(name: string): string {
     return path.join(root, name);
   }
