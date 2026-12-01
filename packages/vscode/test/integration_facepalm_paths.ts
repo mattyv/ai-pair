@@ -224,8 +224,10 @@ class FakeFacepalmDaemon {
 
 /** Plays three question beats against a real Facepalm-shaped socket, through the real controller,
  * the real `FacepalmClient`, and the bundled relay, and checks the agent's actual rendered report
- * says the feeling and, when Facepalm sends it, where the programmer was looking (#143). */
-export async function facepalmPaths(api: Api, root: string): Promise<void> {
+ * says the feeling and, when Facepalm sends it, where the programmer was looking (#143).
+ * `stubsWarnings` is false when the caller is another extension: its `vscode.window` is its own
+ * API object, so stubbing it cannot see AI Pair's warnings, and the unavailable menu is only asked for. */
+export async function facepalmPaths(api: Api, root: string, { stubsWarnings }: { stubsWarnings: boolean }): Promise<void> {
   const directory = process.env.AI_PAIR_FACEPALM_HOME;
   assert.ok(directory !== undefined, 'AI_PAIR_FACEPALM_HOME is not set for this run');
   await nativeClientPaths(directory);
@@ -254,28 +256,40 @@ export async function facepalmPaths(api: Api, root: string): Promise<void> {
           ? ['/usr/bin/facepalm-menu', path.join(os.homedir(), '.local', 'facepalm', 'bin', 'facepalm-menu')]
           : [];
     if (localMenus.every((menu) => !fs.existsSync(menu))) {
-      const warningDescriptor = Object.getOwnPropertyDescriptor(vscode.window, 'showWarningMessage');
-      assert.ok(warningDescriptor !== undefined);
-      const warnings: string[] = [];
-      try {
-        Object.defineProperty(vscode.window, 'showWarningMessage', {
-          ...warningDescriptor,
-          value: (message: string) => {
-            warnings.push(message);
-            return Promise.resolve(undefined);
-          },
-        });
-        api.panelMessage({ type: 'facepalmOpenSettings' });
-        for (let attempt = 0; attempt < 100 && warnings.length === 0; attempt++) {
-          await new Promise<void>((resolve) => {
-            setTimeout(resolve, 20);
+      if (stubsWarnings) {
+        const warningDescriptor = Object.getOwnPropertyDescriptor(vscode.window, 'showWarningMessage');
+        assert.ok(warningDescriptor !== undefined);
+        const warnings: string[] = [];
+        try {
+          Object.defineProperty(vscode.window, 'showWarningMessage', {
+            ...warningDescriptor,
+            value: (message: string) => {
+              warnings.push(message);
+              return Promise.resolve(undefined);
+            },
           });
+          // A double click: the second arrives while the first still looks for the menu, and is refused as busy.
+          api.panelMessage({ type: 'facepalmOpenSettings' });
+          api.panelMessage({ type: 'facepalmOpenSettings' });
+          for (let attempt = 0; attempt < 100 && warnings.length < 2; attempt++) {
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, 20);
+            });
+          }
+          assert.deepEqual(warnings.toSorted(), [
+            'Could not open Facepalm settings: another Facepalm settings action is still running. Try opening settings from the Facepalm menu or tray.',
+            'Could not open Facepalm settings: the local menu was not found. Try opening settings from the Facepalm menu or tray.',
+          ]);
+        } finally {
+          Object.defineProperty(vscode.window, 'showWarningMessage', warningDescriptor);
         }
-        assert.deepEqual(warnings, [
-          'Could not open Facepalm settings: the local menu was not found. Try opening settings from the Facepalm menu or tray.',
-        ]);
-      } finally {
-        Object.defineProperty(vscode.window, 'showWarningMessage', warningDescriptor);
+      } else {
+        // Through the companion the request goes to Local Audio's own launcher; its warning is AI Pair's, which
+        // this extension cannot observe, so only the absence of a Facepalm join is checked.
+        api.panelMessage({ type: 'facepalmOpenSettings' });
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 1000);
+        });
       }
       assert.equal(daemon.lines.length, 0, 'opening unavailable settings joined Facepalm');
       assert.equal(daemon.openConnections, 0);

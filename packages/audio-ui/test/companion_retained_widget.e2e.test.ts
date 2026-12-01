@@ -3,18 +3,13 @@ import { expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type * as vscode from 'vscode';
 import { createCompanionSession } from '../src/companion_session';
-import type { NarrationPanel } from '../../vscode/src/panel';
+import { NarrationPanel } from '../../vscode/src/panel';
+import type { ViewSlot } from '../src/view_slot';
 
-const fake = vi.hoisted(() => ({ panel: undefined as NarrationPanel | undefined }));
 vi.mock('vscode', () => ({
   Uri: { joinPath: () => ({ toString: () => 'resource' }), file: () => ({ fsPath: '/test' }) },
   commands: { executeCommand: vi.fn().mockResolvedValue(undefined) },
   window: {
-    registerWebviewViewProvider: (id: string, panel: NarrationPanel) => {
-      void id;
-      fake.panel = panel;
-      return { dispose() {} };
-    },
     showWarningMessage: vi.fn(),
     createOutputChannel: () => ({ info() {}, dispose() {} }),
   },
@@ -85,12 +80,13 @@ it('updates the retained rendered page after companion shutdown loses its channe
     },
   );
   vi.useFakeTimers();
-  const current = createCompanionSession(mock<vscode.ExtensionContext>({ extensionPath: '/test', subscriptions: [] }), 'epoch');
+  const slot = mock<ViewSlot>();
+  const current = createCompanionSession(mock<vscode.ExtensionContext>({ extensionPath: '/test', subscriptions: [] }), 'epoch', slot);
   try {
     const { loadPage } = await import('../../vscode/test/page');
     await loadPage();
-    const panel = fake.panel;
-    if (panel === undefined) throw new Error('Missing panel');
+    const panel = slot.attach.mock.calls[0]?.[0];
+    if (!(panel instanceof NarrationPanel)) throw new Error('Missing panel');
     const webview = mock<vscode.Webview>({
       cspSource: 'test',
       asWebviewUri: () => mock<vscode.Uri>({ toString: () => 'resource' }),
@@ -104,7 +100,8 @@ it('updates the retained rendered page after companion shutdown loses its channe
     panel.showFacepalmStatus({ enabled: true, status: 'connected', available: true, canOpenSettings: true });
     const status = window.document.querySelector('[data-ui="facepalm-status"]');
     expect(status?.textContent).toContain('Connected');
-    await vi.advanceTimersByTimeAsync(20_000);
+    // Past the companion's 60 s heartbeat lease, after which it gives up the connection (#127).
+    await vi.advanceTimersByTimeAsync(61_000);
     expect(status?.textContent).not.toContain('Connected');
     expect(status?.textContent).toContain('Unchecked');
   } finally {

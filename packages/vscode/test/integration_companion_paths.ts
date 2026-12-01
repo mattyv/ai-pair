@@ -49,7 +49,8 @@ export async function run(): Promise<void> {
 
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   assert.ok(root !== undefined, 'the companion integration workspace is missing');
-  await facepalmPaths(api, root);
+  // The probe is its own extension, so it cannot stub AI Pair's warnings; integration.ts covers that check.
+  await facepalmPaths(api, root, { stubsWarnings: false });
   await api.controller.start('companion integration');
   if (process.env.AI_PAIR_COMPANION_RESTART === 'prepare') await prepareRecovery(api);
   api.panelMessage({ type: 'reply', text: 'retained companion reply', attach: false });

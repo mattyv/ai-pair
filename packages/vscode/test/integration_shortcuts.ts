@@ -5,6 +5,11 @@ import * as vscode from 'vscode';
 import { MAC_MODIFIERS, type ShortcutLabels } from '@ai-pair/protocol';
 import type { Api } from '../src/extension';
 
+/** Returns the active editor tab's label, if any. */
+function activeTab(): string | undefined {
+  return vscode.window.tabGroups.activeTabGroup.activeTab?.label;
+}
+
 /** Checks the command routes with a live session and after it ends. */
 export async function shortcutCommandPaths(api: Api): Promise<void> {
   const { controller } = api;
@@ -37,6 +42,16 @@ export async function shortcutCommandPaths(api: Api): Promise<void> {
   } finally {
     controller.endSession();
   }
+  // The panel's "Configure shortcuts" opens VS Code's keyboard shortcuts, filtered to this extension.
+  await vscode.commands.executeCommand('aiPair.configureShortcuts');
+  for (let i = 0; i < 100 && activeTab() !== 'Keyboard Shortcuts'; i++) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 20);
+    });
+  }
+  assert.equal(activeTab(), 'Keyboard Shortcuts', 'configuring shortcuts did not open the keyboard shortcuts editor');
+  await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  console.log('PairShortcuts: configuring shortcuts opens the keyboard shortcuts editor');
 }
 
 /** How long the test waits for the watcher to see a change to keybindings.json, in milliseconds. */

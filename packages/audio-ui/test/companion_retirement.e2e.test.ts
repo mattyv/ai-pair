@@ -149,6 +149,8 @@ vi.mock('../../vscode/src/panel', () => ({
     showSpeechTransport = fake.showSpeechTransport;
     showFacepalmStatus = vi.fn();
     showShortcuts = fake.showShortcuts;
+    resolveWebviewView = vi.fn();
+    release = vi.fn();
   },
 }));
 vi.mock('../../vscode/src/shortcut_watcher', () => ({
