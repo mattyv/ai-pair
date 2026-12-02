@@ -33,7 +33,8 @@ jobs:
       matrix:
         include:
           - target: darwin-arm64
-            runner: macos-26
+            # macos-26 runners went unavailable for hours and held up a release (#152).
+            runner: macos-15
           - target: darwin-x64
             runner: macos-15-intel
     steps:

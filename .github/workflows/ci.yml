@@ -75,7 +75,8 @@ jobs:
             COVERAGE.md
 
   swift:
-    # Xcode has swift-format, and the SDK with the frameworks the script imports.
+    # Xcode has swift-format, and the SDK with the frameworks the script imports. Not macos-15: its swift-format
+    # cannot read .swift-format (#152).
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7

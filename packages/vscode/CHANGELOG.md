@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.57.4
+
+-   Release 0.57.3's changes: 0.57.3 was tagged but never published, because
+    the release could not build the macOS audio helper while GitHub's macOS 26
+    runners were unavailable. The helper is now built on an Intel macOS runner,
+    for both Apple silicon and Intel Macs, and the Apple silicon package on a
+    macOS 15 runner (#152).
+
 ## 0.57.3
 
 -   Reconnect to AI Pair Local Audio by itself when a remote window loses the
