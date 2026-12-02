@@ -76,7 +76,7 @@ jobs:
 
   swift:
     # Xcode has swift-format, and the SDK with the frameworks the script imports.
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
