@@ -2,7 +2,7 @@
 
 ## 0.57.5
 
--   Released with AI Pair 0.57.5. No change in AI Pair Local Audio.
+- Released with AI Pair 0.57.5. No change in AI Pair Local Audio.
 
 ## 0.57.4
 
