@@ -61,6 +61,19 @@ export async function runLegacySpeechPaths(api: Api): Promise<void> {
   const original = keys.map((key) => settings.inspect<unknown>(key)?.globalValue);
   const value = { enabled: false, voice: 'af_heart', speed: 1, provider: 'kokoro', elevenLabsVoice: '', elevenLabsSpeed: 1 };
   try {
+    // The local runtime check settles asynchronously at activation (#46): once its capability event is recorded,
+    // readiness reports the checked answer, not 'unknown', on every run rather than only when a later snapshot
+    // happens to follow the check.
+    let checked = false;
+    for (let attempt = 0; attempt < 50 && !checked; attempt++) {
+      checked = (await events(api)).some((event) => event.event === 'capability' && event.provider === 'kokoro');
+    }
+    assert.ok(checked, 'the local speech runtime check never finished');
+    const audio = z
+      .object({ audio: z.looseObject({ runtimeReady: z.union([z.boolean(), z.literal('unknown')]) }) })
+      .parse(JSON.parse(await vscode.env.clipboard.readText())).audio;
+    assert.notEqual(audio.runtimeReady, 'unknown', 'readiness ignored the finished runtime check');
+
     // The profile is isolated; removal establishes that loading the catalog cannot call the cloud.
     api.panelMessage({ type: 'speechKeyRemove' });
     await until(

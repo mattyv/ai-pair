@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.57.5
+
+- Released with AI Pair 0.57.5. No change in AI Pair Local Audio.
+
 ## 0.57.4
 
 -   Release 0.57.3's changes: 0.57.3 was tagged but never published, because
