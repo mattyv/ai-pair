@@ -167,7 +167,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # Pin the official v1.8.0 release asset ID: the named release asset is periodically replaced.
+      # The repository's copy of the v1.8.0 jar CI passed with: upstream replaces it on each republish (#157).
       - name: Download TLC
         if: steps.models.outputs.needed == 'true'
         run: |

@@ -35,14 +35,16 @@ once the fixes were in.
 
 The TLA+ tools are one jar, `tla2tools.jar`, from the
 [tlaplus/tlaplus releases](https://github.com/tlaplus/tlaplus/releases). CI and
-local runs use 1.8.0 (GitHub marks it a prerelease). Its current replacement
-asset was published on 2026-11-19; CI pins its SHA-256 and asset ID.
-Check a download against the SHA-256 GitHub lists for it:
+local runs use 1.8.0 (GitHub marks it a prerelease). Upstream replaces that
+release's jar each time it republishes it, so CI downloads a copy of the build
+it passed with from this repository's `tools-tlc` release (#157), and pins its
+SHA-256. To move CI to a newer build, check every spec passes on it, upload it
+to `tools-tlc` in place of the old one, and update the hash in `ci.yml`. Check
+a download against the pin:
 
 ```sh
-gh api repos/tlaplus/tlaplus/releases/tags/v1.8.0 \
-  --jq '.assets[] | select(.name == "tla2tools.jar") | .digest'
 shasum -a 256 tla2tools.jar
+# df7cef5d37bcca879817424c001696e07fd094d68a72690449af3045fd972469
 ```
 
 | Tool | Command |
