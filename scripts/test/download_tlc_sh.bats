@@ -77,6 +77,6 @@ CURL
   run bash "${ROOT}/scripts/download_tlc.sh" "${OUTPUT}" \
     ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
   [ "${status}" -eq 0 ]
-  [ "$(tail -n 1 "${CALLS}")" = \
-    'https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar' ]
+  local upstream='https://github.com/tlaplus/tlaplus/releases/download'
+  [ "$(tail -n 1 "${CALLS}")" = "${upstream}/v1.8.0/tla2tools.jar" ]
 }
