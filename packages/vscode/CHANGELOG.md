@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.57.5
+
+-   No change in behavior. The local speech runtime check's answer is kept as
+    one value, so the coverage the integration test measures no longer depends
+    on whether a readiness snapshot happens to race the check (#46).
+
 ## 0.57.4
 
 -   Release 0.57.3's changes: 0.57.3 was tagged but never published, because

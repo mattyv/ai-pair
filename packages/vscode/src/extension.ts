@@ -237,8 +237,9 @@ export function activate(context: vscode.ExtensionContext): Api {
     storageDirectory: context.globalStorageUri.fsPath,
     installedModel: installedSpeechModel,
   });
-  let runtimeSpeechSupported = false;
-  let runtimeSpeechChecked = false;
+  // The local runtime check's answer, 'unknown' until it settles: one value, so readiness has no branch that only a
+  // snapshot racing the check can take (#46).
+  let runtimeSpeech: boolean | 'unknown' = 'unknown';
   const cloudSupported = vscode.env.remoteName === undefined && vscode.env.uiKind === vscode.UIKind.Desktop;
   let keyStatusEpoch = 0;
   let keyConfigured: boolean | 'unknown' = 'unknown';
@@ -287,7 +288,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       // The panel page is the default route, and the transport fact says
       // whether it is up; only a native device waits for discovery.
       routeAvailable: shuttingDown ? 'unknown' : output !== 'native' ? true : routeKnown ? outputPreferences.ready() : 'unknown',
-      runtimeReady: shuttingDown ? 'unknown' : !localSpeechSupported ? false : runtimeSpeechChecked ? runtimeSpeechSupported : 'unknown',
+      runtimeReady: shuttingDown ? 'unknown' : !localSpeechSupported ? false : runtimeSpeech,
       modelReady: shuttingDown ? 'unknown' : modelReady,
       lastPlayback,
     };
@@ -973,7 +974,7 @@ export function activate(context: vscode.ExtensionContext): Api {
           void catalog.load(more);
         },
         validCloudVoice: (id) => catalog.contains(id),
-        supported: () => localSpeechSupported && runtimeSpeechSupported,
+        supported: () => localSpeechSupported && runtimeSpeech === true,
         gpuSupported: () => coreMl.gpu,
         installed: async () => {
           const available = await checkedModel();
@@ -1078,8 +1079,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
   void speechRuntimeAvailable(path.join(context.extensionPath, 'dist', 'speech')).then((available) => {
     if (shuttingDown) return;
-    runtimeSpeechSupported = available;
-    runtimeSpeechChecked = true;
+    runtimeSpeech = available;
     diagnostics.record({
       kind: 'speech',
       event: 'capability',
@@ -1182,7 +1182,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       return speechReady({
         settings: speechSettings.get,
         desktop: () => cloudSupported && owner === 'legacy',
-        local: () => localSpeechSupported && runtimeSpeechSupported,
+        local: () => localSpeechSupported && runtimeSpeech === true,
         output: () => panel.speechPageIsReady() && outputRouter.idle() && outputPreferences.ready(),
         model: checkedModel,
         key: (provider) => (provider === 'openrouter' ? openRouterCredentials.hasKey() : credentials.hasKey()),
