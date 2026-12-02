@@ -34,6 +34,31 @@ async function within<T>(promise: Promise<T>, message: string, timeoutMs = 8000)
   }
 }
 
+type Report = Awaited<ReturnType<Api['controller']['step']>>;
+
+/**
+ * Returns the first run's exit code and output from the replies, or, when its `wait` ran out first and it was
+ * reported still running, from its `command_exit` event, listening once more if no reply carried it yet (#114).
+ */
+async function finalRun(
+  controller: Api['controller'],
+  replies: Report[],
+): Promise<{ command: string; shell?: string; exit_code?: number; output: string }> {
+  const run = replies.flatMap((reply) => reply.batches.flatMap((batch) => batch.runs ?? []))[0];
+  assert.ok(run, 'the step did not report a run');
+  if (run.running !== true) {
+    return run;
+  }
+  const { id } = run;
+  /** Finds the run's exit among the reports' events. */
+  function exit(reports: Report[]): Report['events'][number] | undefined {
+    return reports.flatMap((reply) => reply.events).find((event) => event.kind === 'command_exit' && event.id === id);
+  }
+  const news = exit(replies) ?? exit([await within(controller.listen(), 'the slow command never reported its exit')]);
+  assert.ok(news && news.kind === 'command_exit', 'the slow command did not report its exit');
+  return { command: run.command, shell: run.shell, exit_code: news.exit_code, output: news.output };
+}
+
 /** Delivers a real command result while a later accepted batch is still playing. */
 export async function commandDeliveryPaths(api: Api): Promise<void> {
   const { controller } = api;
@@ -140,16 +165,16 @@ export async function commandDeliveryPaths(api: Api): Promise<void> {
       const command = "cat <<'PAIR_END' | tail -n 1\nalpha\nbeta\nPAIR_END";
       const initial = await within(controller.step([{ run: command, wait: 5 }]), 'heredoc did not start');
       const completed = await within(controller.step([]), 'heredoc did not complete');
-      const observed = [initial, completed].flatMap((result) => result.batches.flatMap((batch) => batch.runs ?? []))[0];
-      assert.equal(observed?.exit_code, 0, 'Bash heredoc did not report its observed exit');
+      const observed = await finalRun(controller, [initial, completed]);
+      assert.equal(observed.exit_code, 0, 'Bash heredoc did not report its observed exit');
       assert.equal(observed.shell, 'bash', 'the heredoc did not use the identified Bash shell');
       assert.match(observed.output, /beta/, 'Bash heredoc output was not captured');
       assert.equal(observed.command, command, 'report changed the approved command');
       const controls = "printf '%s' 'a\\b\r\u0001' | od -An -tx1\n";
       const submitted = await within(controller.step([{ run: controls, wait: 5 }]), 'control-character command did not start');
       const finished = await within(controller.step([]), 'control-character command did not finish');
-      const result = [submitted, finished].flatMap((reply) => reply.batches.flatMap((batch) => batch.runs ?? []))[0];
-      assert.equal(result?.exit_code, 0);
+      const result = await finalRun(controller, [submitted, finished]);
+      assert.equal(result.exit_code, 0);
       assert.equal(result.command, controls);
       assert.match(result.output, /61 5c 62 0d 01/);
     }
