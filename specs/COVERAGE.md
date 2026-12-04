@@ -160,7 +160,7 @@ Code goes without a spec for one of these reasons:
 | `diagnostics` | `Diagnostics`: advisory observations; stale source and provider availability are checked in the adapter |
 | `getText`, `document`, `openDocument`, `exists`, `show`, `create`, `isDirty` | `FileText` |
 | `show`, `selfNav`, `navigating`, `onActiveEditor` | `FollowMode` |
-| `renderCursor`, `reveal`, `follow`, `keepInView`, `scroll`, `glide`, `onScroll` | `Scroll`; `onScroll`'s pause: `Timeline` |
+| `renderCursor`, `reveal`, `follow`, `keepInView`, `scroll`, `glide`, `onScroll` | `Scroll`; `onScroll`'s pause: `ScrollPause` and `Timeline` |
 | `revealCursor` | `RevealCursor`; asynchronous cursor identity and VS Code rejection: solitary adapter tests |
 | `landing`, `viewport`, `visibleEditor`, `scrollsBeyondEnd`, `revealLine`, `revealTop`, `target` | Pure, Glue: VS Code calls `Scroll` abstracts as a view's top line |
 | `runCommand`, `showTerminal`, `cleanupIdleTerminals` | Glue: pass to `terminal.ts`; `QuietTerminals`, `TerminalReuse` |

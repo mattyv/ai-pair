@@ -248,10 +248,53 @@ afterEach(() => {
   fakes.visible.length = 0;
   fakes.active = undefined;
   fakes.onDisk.clear();
+  fakes.settings.clear();
   fakes.listeners.clear();
 });
 
 describe('native editor events and Navigator', () => {
+  it('ScrollMatchesSetting and FileAlwaysPauses: the controller receives only enabled scroll pauses', async () => {
+    const doc = new fakes.FakeDocument(FILE, '');
+    const view = new fakes.FakeEditor(doc);
+    fakes.documents.push(doc);
+    fakes.visible.push(view);
+    fakes.active = view;
+    const panel = new FakePanel();
+    let controller: Controller;
+    const editor = new VsCodeEditor(
+      '/project',
+      'Agent',
+      () => controller,
+      () => false,
+    );
+    controller = new Controller(editor, panel, testConfig);
+    try {
+      await controller.start();
+      editor.renderCursor({ file: FILE, offset: 50 }, 'typing', 'cursor');
+      function scroll(): void {
+        for (const listener of fakes.listeners.get('visibleRanges') ?? []) {
+          listener({ textEditor: view, visibleRanges: [{ start: { line: 0 }, end: { line: 1 } }] });
+        }
+      }
+      fakes.settings.set('pauseOnScroll', false);
+      scroll();
+      expect(panel.events.findLast((event) => event.type === 'state')?.paused).toBe(false);
+      fakes.settings.set('pauseOnScroll', true);
+      scroll();
+      expect(panel.events.findLast((event) => event.type === 'state')?.paused).toBe(true);
+      controller.resume();
+      fakes.settings.set('pauseOnScroll', false);
+      editor.renderCursor({ file: FILE, offset: 50 }, 'typing', 'cursor');
+      for (const listener of fakes.listeners.get('active') ?? []) {
+        listener(new fakes.FakeEditor(new fakes.FakeDocument('/tmp/other.cpp')));
+      }
+      expect(panel.events.findLast((event) => event.type === 'state')?.paused).toBe(true);
+    } finally {
+      controller.endSession();
+      editor.dispose();
+    }
+  });
+
   it('wakes on quiet unsaved edits in the current outside cursor file', async () => {
     vi.useFakeTimers();
     const doc = new fakes.FakeDocument(FILE, '');

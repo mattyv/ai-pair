@@ -391,7 +391,7 @@ account. While you pair:
 | inspect a file changed outside the editor | click its path in the notice to open the Git diff when available, or the file itself |
 | let it run a command | **Run once**, **Allow this command**, **Allow all for session**, or **Skip**; **Show terminal** reveals the command's terminal |
 | stop it right now | **Interrupt**, or just edit the code: any edit interrupts |
-| look around | scroll or switch files. Playback pauses until you **Resume**, which brings you back to the agent's cursor |
+| look around | scroll or switch files. By default, playback pauses until you **Resume**, which brings you back to the agent's cursor |
 | write a part yourself | **My turn**. The agent becomes the navigator and comments as you type. **Hand back** returns the turn, with your reply if you typed one |
 | change the pace or code display | the speed menu (**1.0x**) sets the pace and chooses Typing, Lines, or Blocks for the next typing action |
 | manage the reading pause | click the ring to finish; hold it to pause the countdown until release. Focus it and use Space for the same behavior |
@@ -504,6 +504,7 @@ and the reply box at the bottom. Your choice is saved across reloads.
 
 | Setting | |
 |---|---|
+| `aiPair.pauseOnScroll` | Pause when scrolling the followed target out of view (default on). Switching files can still pause playback. |
 | `aiPair.showTerminalsAutomatically` | Show Pair command terminals automatically (default off); also available in Pair Settings. |
 | `aiPair.codePlayback` | `typing` (default), `lines`, or `blocks`; also in the code display dropdown and Settings. Applies to the next typing action. |
 | `aiPair.chatOrder` | `newestFirst` (default) or `oldestFirst`; also available in the Pair panel settings. |

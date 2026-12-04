@@ -16,7 +16,7 @@ L, B, R, and F are lines, branches, regions, and functions covered. `-` is a
 file no tool measures; `test` is a test. Which spec covers which source file
 is in [specs/COVERAGE.md](specs/COVERAGE.md).
 
-Last updated: css, 2026-12-01.
+Last updated: css, 2026-12-04.
 
 | File | Type | Unit | Integration | TLC | Swift | Shell | CSS |
 |---|---|---|---|---|---|---|---|
@@ -401,6 +401,7 @@ Last updated: css, 2026-12-01.
 | `packages/vscode/test/integration_speech_reminder.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_startup_paths.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_terminal_cleanup.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/vscode/test/integration_viewport_end.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/integration_vscode_coverage_paths.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_worker.ts` | TypeScript | test | test | - | - | - | test |
 | `packages/vscode/test/integration_worker_cli.ts` | TypeScript | test | test | - | - | - | test |
@@ -421,6 +422,7 @@ Last updated: css, 2026-12-01.
 | `packages/vscode/test/panel_update_sender.integration.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/panel_update_sender.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/passage.test.ts` | TypeScript | test | test | test | test | - | test |
+| `packages/vscode/test/pause_on_scroll_manifest.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/python_diagnostics.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/python_diagnostics.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/remote_facepalm.test.ts` | TypeScript | test | test | - | - | - | test |
@@ -798,6 +800,8 @@ Last updated: css, 2026-12-01.
 | `specs/RuntimeIdentity_Mismatch.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/Scroll.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/Scroll.tla` | TLA+ | - | - | 6 of 6 actions | - | - | - |
+| `specs/ScrollPause.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/ScrollPause.tla` | TLA+ | - | - | - | - | - | - |
 | `specs/SentencePipeline.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/SentencePipeline.tla` | TLA+ | - | - | 18 of 18 actions | - | - | - |
 | `specs/SentencePipeline_Canceled.cfg` | TLC config | - | - | - | - | - | - |
