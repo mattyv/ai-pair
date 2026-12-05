@@ -599,15 +599,16 @@ export async function controllerPaths(api: Api, root: string): Promise<void> {
     held.discarded = controller.step([{ say: 'Again.' }]);
     event.waitUntil(sleep(SAVE_HOLD_MS));
   });
-  // The held batch's end clears the stale session in the same tick it is traced, so the step below waits for that
-  // instead of a fixed sleep, which a slow runner outlasted (#46).
-  const heldBatch = { ended: false };
+  // The completion trace precedes the asynchronous Facepalm beat; wait for the finished report instead.
+  const traces: string[] = [];
   const trace = controller.trace;
   controller.trace = (line) => {
     trace?.(line);
-    if (/^batch \d+ completed$/.test(line)) heldBatch.ended = true;
+    traces.push(line);
   };
-  await controller.step([{ move: { file: 'paths.txt', line: 2, to: 'line_end' } }, { type: `!${CURSOR_MARKER}` }]);
+  const started = await controller.step([{ move: { file: 'paths.txt', line: 2, to: 'line_end' } }, { type: `!${CURSOR_MARKER}` }]);
+  assert.ok(started.submitted, JSON.stringify({ started, traces }));
+  const heldId = started.submitted.id;
   for (let i = 0; i < DEMO_POLLS && held.discarded === undefined; i++) {
     await sleep(POLL_MS);
   }
@@ -619,14 +620,18 @@ export async function controllerPaths(api: Api, root: string): Promise<void> {
   assert.deepEqual(statuses(timedOut), ['discarded']);
   // Still stale while the batch saves: a read shows the editor's text (specs/Rehearsal.tla, `Read`).
   assert.equal((await controller.read('paths.txt')).lines[1]?.text, 'gamma!');
-  for (let i = 0; i < DEMO_POLLS && !heldBatch.ended; i++) {
+  for (let i = 0; i < DEMO_POLLS && controller.saved?.finished.some((batch) => batch.id === heldId) !== true; i++) {
     await sleep(POLL_MS);
   }
   controller.trace = trace;
-  assert.ok(heldBatch.ended, 'the held batch never completed');
+  assert.equal(
+    controller.saved?.finished.find((batch) => batch.id === heldId)?.status,
+    'completed',
+    JSON.stringify({ started, timedOut, traces }),
+  );
   const rehearsed = await controller.step([{ say: 'Now.' }]);
-  assert.deepEqual(statuses(rehearsed), ['completed']);
-  assert.ok(rehearsed.submitted, JSON.stringify(rehearsed));
+  assert.deepEqual(statuses(rehearsed), ['completed'], JSON.stringify({ started, timedOut, rehearsed, traces }));
+  assert.ok(rehearsed.submitted, JSON.stringify({ started, timedOut, rehearsed, traces }));
   await controller.step([]);
   await revert(file('paths.txt'));
 

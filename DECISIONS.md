@@ -1577,3 +1577,9 @@ period from a participant edit. A controlled editor unit test covers a pending
 change delivered during the save's round trip; the native test checks the
 applied edit's attribution and saved text. It cannot establish when an event was
 queued before the extension host received it.
+
+The held-save controller test waits for its own batch in the saved finished
+results before submitting the next step. The completion trace precedes an
+asynchronous Facepalm beat and therefore does not establish that stale state has
+cleared. Reading the saved results does not consume a report, so the test still
+checks that the controller clears stale state after the interrupted batch ends.
