@@ -1429,6 +1429,29 @@ describe('playing the queue', () => {
     expect((await report(h.controller.step(SAY))).batches).toEqual([{ id: 1, status: 'completed' }]);
     expect(rehearse).toHaveBeenCalledTimes(2);
   });
+
+  it('ReportedWhilePlaying: publishes the finished batch after its delayed Facepalm beat before clearing stale', async () => {
+    const facepalm = mock<FacepalmPort>();
+    const beat = Promise.withResolvers<undefined>();
+    facepalm.markBeat.mockReturnValueOnce(beat.promise);
+    const h = harness({}, {}, undefined, facepalm);
+    await h.controller.start('A task.');
+    const finish = holdPlay();
+    await report(h.controller.step([{ say: 'Ready?' }]));
+    h.controller.userInterrupt();
+    const timedOut = h.controller.step(SAY);
+    await settle(CONFIG.maxBlockMs);
+    expect((await report(timedOut)).batches.map((batch) => batch.status)).toEqual(['discarded']);
+    finish();
+    await settle();
+    expect(h.traced).toContain('batch 1 completed');
+    expect(h.controller.saved?.finished).toEqual([]);
+    beat.resolve(undefined);
+    await settle();
+    expect(h.controller.saved?.finished).toEqual([{ id: 1, status: 'completed' }]);
+    expect((await report(h.controller.step(SAY))).batches).toEqual([{ id: 1, status: 'completed' }]);
+    expect(rehearse).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('listen', () => {

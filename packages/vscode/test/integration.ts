@@ -401,8 +401,8 @@ export async function run(): Promise<void> {
   // From here, nothing is timed against the playback until the glide tests: play fast.
   controller.setSpeed(10);
 
-  // A keystroke just before the agent saves is the programmer's, even though its change event is
-  // handled while the save runs (#40). The test's own edit stands in for the keystroke.
+  // Wait until VS Code applies the test edit: submitting it does not mean the keystroke has happened.
+  // The pending-event race at the save round trip is controlled in editor.test.ts (#40).
   fs.writeFileSync(file('race.txt'), 'a\n');
   const race = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file('race.txt')));
   await controller.start('save race');
@@ -410,11 +410,15 @@ export async function run(): Promise<void> {
     b.insert(new vscode.Position(0, 1), 'b');
   });
   await controller.listen();
-  const keystroke = race.edit((b) => {
-    b.insert(new vscode.Position(0, 2), 'c');
-  });
+  assert.equal(
+    await race.edit((b) => {
+      b.insert(new vscode.Position(0, 2), 'c');
+    }),
+    true,
+  );
   await api.editor.save(file('race.txt'));
-  await keystroke;
+  assert.equal(await buffer('race.txt'), 'abc\n');
+  assert.equal(fs.readFileSync(file('race.txt'), 'utf8'), 'abc\n');
   const raced = await controller.listen();
   assert.deepEqual(
     raced.events.map((e) => e.kind === 'edit' && `${e.file} ${e.by}`),

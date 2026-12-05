@@ -1260,6 +1260,22 @@ describe('who made a change', () => {
     expect(vi.mocked(fs.readFileSync).mock.calls).toHaveLength(2);
   });
 
+  it("RightAuthor: reports a pending change before the save round trip as the programmer's", async () => {
+    const doc = new fakes.FakeDocument(FILE, 'a');
+    fakes.documents.push(doc);
+    const { editor, controller } = made();
+    doc.isDirty = true;
+    const stat = Promise.withResolvers<object>();
+    fakes.stat.mockReturnValueOnce(stat.promise);
+    const saving = editor.save(FILE);
+    doc.text = 'ab';
+    changeOf(doc, [{ rangeOffset: 1, rangeLength: 0, text: 'b' }]);
+    stat.resolve({});
+    await saving;
+    expect(controller.userEdit.mock.calls).toEqual([[FILE, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }]]]);
+    expect(controller.otherEdit.mock.calls).toEqual([]);
+  });
+
   it("RightAuthor, ChangesHandled: reports changes while we save as others', and after it as the programmer's", async () => {
     const doc = new fakes.FakeDocument(FILE, 'a');
     fakes.documents.push(doc);

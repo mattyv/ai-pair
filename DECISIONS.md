@@ -1563,8 +1563,23 @@ pause reasons remain independent. Changing the setting does not clear a pause
 already in effect. The editor remains the event adapter and the controller
 continues to own pause state, so the architecture's ownership is unchanged.
 
-
 The Pair Settings Playback section exposes `aiPair.pauseOnScroll` using the existing
 stored-setting round trip. VS Code remains the preference owner, and companion
 pages send the same validated intent. Failed writes restore the stored value.
 This adds a control to an existing boundary, with no architecture ownership change.
+
+## Save attribution integration test
+
+The VS Code test waits for its simulated keystroke to be applied before saving.
+Submitting an edit alone does not establish that it happened before the save
+participants started, and VS Code cannot distinguish a keystroke during that
+period from a participant edit. A controlled editor unit test covers a pending
+change delivered during the save's round trip; the native test checks the
+applied edit's attribution and saved text. It cannot establish when an event was
+queued before the extension host received it.
+
+The held-save controller test waits for its own batch in the saved finished
+results before submitting the next step. The completion trace precedes an
+asynchronous Facepalm beat and therefore does not establish that stale state has
+cleared. Reading the saved results does not consume a report, so the test still
+checks that the controller clears stale state after the interrupted batch ends.
