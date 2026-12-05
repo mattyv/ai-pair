@@ -686,6 +686,14 @@ export function activate(context: vscode.ExtensionContext): Api {
       panel.showTerminalPreference(terminalSettings.get());
     },
   );
+  const pauseOnScroll = panelSetting(
+    'pauseOnScroll',
+    'pause on scroll',
+    () => config().get<unknown>('pauseOnScroll') !== false,
+    () => {
+      panel.showPauseOnScroll(pauseOnScroll.get());
+    },
+  );
   const commandApprovalSound = panelSetting(
     'commandApprovalSound',
     'command approval sound',
@@ -1033,6 +1041,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     chatOrder,
     { version: AI_PAIR_VERSION, build: AI_PAIR_BUILD_ID },
     terminalSettings,
+    pauseOnScroll,
     (id) => editor.showTerminal(id),
     codePlayback,
     replyBehavior,
@@ -1459,6 +1468,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       if (e.affectsConfiguration('aiPair.worker.visibility')) panel.showWorkerVisibility(workerVisibility.get());
       if (e.affectsConfiguration('aiPair.chatOrder')) panel.showChatOrder(chatOrder.get());
+      if (e.affectsConfiguration('aiPair.pauseOnScroll')) panel.showPauseOnScroll(pauseOnScroll.get());
       if (e.affectsConfiguration('aiPair.showTerminalsAutomatically')) panel.showTerminalPreference(terminalSettings.get());
       if (e.affectsConfiguration('aiPair.commandApprovalSound')) panel.showCommandApprovalSound(commandApprovalSound.get());
       if (e.affectsConfiguration('aiPair.speed')) {

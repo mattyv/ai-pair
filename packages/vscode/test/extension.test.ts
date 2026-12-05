@@ -455,6 +455,7 @@ const fakes = vi.hoisted(() => {
     readonly refreshSpeechSupport = vi.fn();
     readonly speechPageIsReady = vi.fn(() => true);
     readonly showTerminalPreference = vi.fn();
+    readonly showPauseOnScroll = vi.fn();
     readonly showCalibration = vi.fn();
     readonly showTimings = vi.fn();
     readonly receiveFromPage = vi.fn();
@@ -486,6 +487,7 @@ const fakes = vi.hoisted(() => {
       readonly chatOrder: { get: () => string; set: (value: string) => void },
       readonly buildInfo: unknown,
       readonly terminalSettings: { get: () => boolean; set: (value: boolean) => void },
+      readonly pauseOnScroll: { get: () => boolean; set: (value: boolean) => void },
       readonly showTerminal: (id: number) => boolean,
       readonly codePlayback: { get: () => string; set: (value: string) => void },
       readonly replyBehavior: { get: () => string; set: (value: string) => void },
@@ -1230,6 +1232,16 @@ describe('activate', () => {
         },
         () => {
           expect(h.panel.showChatOrder).toHaveBeenLastCalledWith('newestFirst');
+        },
+      ],
+      [
+        'pauseOnScroll',
+        'pause on scroll',
+        () => {
+          h.panel.pauseOnScroll.set(false);
+        },
+        () => {
+          expect(h.panel.showPauseOnScroll).toHaveBeenLastCalledWith(true);
         },
       ],
       [
@@ -2017,6 +2029,18 @@ describe('activate', () => {
     activated();
     expect(fakes.made.speech.at(-1)?.options.localDesktop).toBe(false);
     fakes.remoteName = undefined;
+  });
+
+  it('reads, saves and reflects pause-on-scroll changes', () => {
+    const h = activated();
+    expect(h.panel.pauseOnScroll.get()).toBe(true);
+    fakes.settings.set('pauseOnScroll', false);
+    changed('pauseOnScroll');
+    expect(h.panel.showPauseOnScroll).toHaveBeenCalledWith(false);
+    fakes.settings.set('pauseOnScroll', 'invalid');
+    expect(h.panel.pauseOnScroll.get()).toBe(true);
+    h.panel.pauseOnScroll.set(true);
+    expect(fakes.updated).toContainEqual(['pauseOnScroll', true, 1]);
   });
 
   it('reads, saves and applies automatic terminal visibility and routes a reveal by ID', () => {

@@ -79,7 +79,9 @@ and the controller's `NoQuietWake` tests.
 The panel also shows playback states such as Playing, Read this, Running a
 command and Speaking. Pause reasons include an explicit pause, a reply being
 written, and looking away from the followed editor. An editor or viewport
-change can cause the last reason without physical keyboard or mouse input.
+change can cause the last reason without physical keyboard or mouse input. Set
+`aiPair.pauseOnScroll` to false to disable the viewport-change pause; switching
+files can still pause playback.
 
 ## Assessment and proposed follow-up
 

@@ -86,6 +86,7 @@ export type FromPanel =
   | { type: 'navigatorCommentary'; value: NavigatorCommentary }
   | { type: 'chatOrder'; value: ChatOrder }
   | { type: 'showTerminals'; value: boolean }
+  | { type: 'pauseOnScroll'; value: boolean }
   | { type: 'commandApprovalSound'; value: boolean }
   | { type: 'revokeCommandApprovals' }
   | { type: 'showTerminal'; id: number }
@@ -135,6 +136,7 @@ export type ToPanel =
   | { type: 'workerVisibility'; value: WorkerVisibility }
   | { type: 'workerActive'; id?: number }
   | { type: 'showTerminals'; value: boolean }
+  | { type: 'pauseOnScroll'; value: boolean }
   | { type: 'commandApprovalSound'; value: boolean }
   | { type: 'commandApprovals'; all: boolean; count: number; confirmationRequired: boolean }
   | { type: 'speed'; value: number }

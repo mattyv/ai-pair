@@ -108,6 +108,7 @@ it('routes the rendered settings button to the local companion after session ret
     { get: () => 'newestFirst', set: () => {} },
     { version: 'test', build: 'test' },
     flag,
+    flag,
     () => false,
     { get: () => 'typing', set: () => {} },
     { get: () => 'interrupt', set: () => {} },

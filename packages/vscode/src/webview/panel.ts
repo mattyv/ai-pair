@@ -162,6 +162,7 @@ const ui = {
   speechStopLive: $('speech-stop-live', HTMLButtonElement),
   speechCost: $('speech-cost', HTMLElement),
   showTerminals: $('show-terminals', HTMLInputElement),
+  pauseOnScroll: $('pause-on-scroll', HTMLInputElement),
   commandApprovalSound: $('command-approval-sound', HTMLInputElement),
   commandApprovalsStatus: $('command-approvals-status', HTMLElement),
   revokeCommandApprovals: $('revoke-command-approvals', HTMLButtonElement),
@@ -1627,6 +1628,9 @@ function stopSpeech(): void {
 ui.speechStop.addEventListener('click', stopSpeech);
 ui.speechStopLive.addEventListener('click', stopSpeech);
 
+ui.pauseOnScroll.addEventListener('change', () => {
+  vscode.postMessage({ type: 'pauseOnScroll', value: ui.pauseOnScroll.checked });
+});
 // specs/TerminalPanel.tla, `SetAuto`.
 ui.showTerminals.addEventListener('change', () => {
   vscode.postMessage({ type: 'showTerminals', value: ui.showTerminals.checked });
@@ -2143,6 +2147,9 @@ function handle(message: ToPanel): void {
       syncStatus();
       return;
     }
+    case 'pauseOnScroll':
+      ui.pauseOnScroll.checked = message.value;
+      return;
     case 'showTerminals':
       ui.showTerminals.checked = message.value;
       return;

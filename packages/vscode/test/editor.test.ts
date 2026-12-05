@@ -1022,6 +1022,32 @@ describe('follow mode: looking away', () => {
     expect(vi.mocked(viewport).mock.calls).toHaveLength(2);
   });
 
+  it('ScrollMatchesSetting: applies the current setting to scrolls', () => {
+    const { editor, controller } = made();
+    const view = inView(FILE);
+    editor.renderCursor({ file: FILE, offset: 50 }, 'typing', 'cursor');
+    const away = { textEditor: view, visibleRanges: [{ start: { line: 0 }, end: { line: 1 } }] };
+    fire('visibleRanges', away);
+    expect(controller.pause.mock.calls).toEqual([['away']]);
+    fakes.settings.set('pauseOnScroll', false);
+    fire('visibleRanges', away);
+    expect(controller.pause.mock.calls).toEqual([['away']]);
+    fakes.settings.set('pauseOnScroll', true);
+    fire('visibleRanges', away);
+    expect(controller.pause.mock.calls).toEqual([['away'], ['away']]);
+    fakes.settings.set('pauseOnScroll', 'invalid');
+    fire('visibleRanges', away);
+    expect(controller.pause.mock.calls).toEqual([['away'], ['away'], ['away']]);
+  });
+
+  it('FileAlwaysPauses: switching files still pauses when scroll pauses are disabled', () => {
+    const { editor, controller } = made();
+    fakes.settings.set('pauseOnScroll', false);
+    editor.renderCursor({ file: FILE, offset: 50 }, 'typing', 'cursor');
+    fire('active', new fakes.FakeEditor(new fakes.FakeDocument(OTHER)));
+    expect(controller.pause.mock.calls).toEqual([['away']]);
+  });
+
   it("pauses nothing for a scroll elsewhere, during our own navigation, with no target, or a state that doesn't follow", async () => {
     const { editor, controller } = made();
     const view = inView(FILE);

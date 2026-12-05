@@ -234,6 +234,7 @@ export function createCompanionSession(context: vscode.ExtensionContext, epoch: 
     { get: () => 'newestFirst', set: () => {} },
     { version: AI_PAIR_VERSION, build: AI_PAIR_BUILD_ID },
     { get: () => false, set: () => {} },
+    { get: () => true, set: () => {} },
     () => false,
     { get: () => 'typing', set: () => {} },
     { get: () => 'interrupt', set: () => {} },

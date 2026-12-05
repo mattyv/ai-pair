@@ -166,6 +166,7 @@ interface Harness {
     get: ReturnType<typeof vi.fn<() => 'interrupt' | 'finishAction'>>;
     set: ReturnType<typeof vi.fn<(value: 'interrupt' | 'finishAction') => void>>;
   };
+  pauseOnScroll: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   terminalSettings: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   commandApprovalSound: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   showTerminal: ReturnType<typeof vi.fn<(id: number) => boolean>>;
@@ -254,6 +255,7 @@ function harness(
     get: vi.fn<() => 'interrupt' | 'finishAction'>(() => 'interrupt'),
     set: vi.fn<(value: 'interrupt' | 'finishAction') => void>(),
   };
+  const pauseOnScroll = { get: vi.fn(() => true), set: vi.fn<(value: boolean) => void>() };
   const terminalSettings = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
   const commandApprovalSound = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
   const showTerminal = vi.fn<(id: number) => boolean>();
@@ -353,6 +355,7 @@ function harness(
     chatOrder,
     buildInfo,
     terminalSettings,
+    pauseOnScroll,
     showTerminal,
     codePlayback,
     replyBehavior,
@@ -377,6 +380,7 @@ function harness(
     replyBehavior,
     navigatorCommentary,
     terminalSettings,
+    pauseOnScroll,
     commandApprovalSound,
     showTerminal,
     copyDiagnostics,
@@ -971,6 +975,7 @@ describe('receive', () => {
       { type: 'replay', events: [{ type: 'say', text: 'hi' }] },
       { type: 'workerActive' },
       { type: 'showTerminals', value: false },
+      { type: 'pauseOnScroll', value: true },
       { type: 'speed', value: SPEEDS[1] },
       { type: 'readingSpeed', value: SPEEDS[2] },
       { type: 'codePlayback', value: 'typing' },
@@ -1160,6 +1165,19 @@ describe('receive', () => {
       [42, true],
       [42, false],
     ]);
+  });
+
+  it('synchronizes and validates pause-on-scroll intent', () => {
+    const { panel, pauseOnScroll } = harness();
+    const view = open(panel);
+    view.send({ type: 'ready' });
+    expect(view.posted).toContainEqual({ type: 'pauseOnScroll', value: true });
+    view.send({ type: 'pauseOnScroll', value: false });
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    view.send({ type: 'pauseOnScroll', value: 'no' } as unknown as FromPanel);
+    expect(pauseOnScroll.set.mock.calls).toEqual([[false]]);
+    panel.showPauseOnScroll(false);
+    expect(view.posted).toContainEqual({ type: 'pauseOnScroll', value: false });
   });
 
   it('MissingReported and AvailableShown: validates settings and reports a closed terminal', () => {

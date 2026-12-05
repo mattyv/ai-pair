@@ -559,6 +559,7 @@ export class VsCodeEditor implements EditorPort, vscode.Disposable {
 
   private onActiveEditor(editor: vscode.TextEditor | undefined): void {
     // specs/PointFocus.tla: away from the target is `LookAway`; no editor at all (`CloseTab`) pauses nothing.
+    // specs/ScrollPause.tla, SwitchFile: this pause is independent of the scroll preference.
     // specs/FollowMode.tla, `HandleEditorChange`: a change during our own navigation pauses nothing; one later is `LookAway`.
     if (editor?.document.uri.scheme === 'file') this.onSelectionChange(editor);
     const target = this.target();
@@ -571,6 +572,9 @@ export class VsCodeEditor implements EditorPort, vscode.Disposable {
     const target = this.target();
     if (this.navigating() || !target || !FOLLOWING.has(this.state)) return;
     if (e.textEditor.document.uri.fsPath !== target.file) return;
+    // specs/ScrollPause.tla, Scroll: use the current preference for each viewport change.
+    const pauseOnScroll: unknown = vscode.workspace.getConfiguration('aiPair').get('pauseOnScroll');
+    if (pauseOnScroll === false) return;
     const line = e.textEditor.document.positionAt(target.offset).line;
     const visible = e.visibleRanges.some((r) => r.start.line <= line && line <= r.end.line);
     if (!visible) this.controller().pause('away');

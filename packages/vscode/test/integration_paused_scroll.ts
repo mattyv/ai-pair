@@ -20,6 +20,7 @@ export async function pausedScrollPaths(api: Api, root: string): Promise<void> {
   const global = vscode.ConfigurationTarget.Global;
   const oldSmooth = editorSettings.inspect('smoothScrolling')?.globalValue;
   const oldTiming = pairSettings.inspect('timing')?.globalValue;
+  const oldPauseOnScroll = pairSettings.inspect('pauseOnScroll')?.globalValue;
   fs.writeFileSync(filename, Array.from({ length: 500 }, (_, index) => `line ${index + 1}\n`).join(''));
   const document = await vscode.workspace.openTextDocument(filename);
   const editor = await vscode.window.showTextDocument(document);
@@ -29,6 +30,24 @@ export async function pausedScrollPaths(api: Api, root: string): Promise<void> {
     await sleep(200);
     const views = vscode.window.visibleTextEditors.filter((view) => view.document.uri.fsPath === filename);
     assert.equal(views.length, 2, 'expected two editor groups for the same file');
+    controller.setSpeed(1);
+    await editorSettings.update('smoothScrolling', false, global);
+    await pairSettings.update('timing', { glideMs: 100, glideMaxMs: 100, afterMoveFarMs: 10_000 }, global);
+    await controller.start('scroll preference');
+    await controller.read(name);
+    await controller.step([{ move: { file: name, line: 300, to: 'line_end' } }]);
+    await sleep(2000);
+    assert.equal(api.history().findLast((event) => event.type === 'state')?.state, 'typing', 'move must still be playing');
+    await pairSettings.update('pauseOnScroll', false, global);
+    editor.revealRange(new vscode.Range(0, 0, 0, 0), vscode.TextEditorRevealType.AtTop);
+    await sleep(600);
+    assert.equal(api.history().findLast((event) => event.type === 'state')?.state, 'typing', 'disabled scroll must not pause');
+    await pairSettings.update('pauseOnScroll', true, global);
+    editor.revealRange(new vscode.Range(100, 0, 100, 0), vscode.TextEditorRevealType.AtTop);
+    await sleep(600);
+    assert.equal(api.history().findLast((event) => event.type === 'state')?.state, 'paused', 'enabled scroll must pause');
+    controller.endSession();
+    controller.resume();
     await pairSettings.update('timing', { glideMs: 10_000, glideMaxMs: 10_000, afterMoveFarMs: 10_000 }, global);
     for (const smooth of [false, true]) {
       await editorSettings.update('smoothScrolling', smooth, global);
@@ -84,6 +103,7 @@ export async function pausedScrollPaths(api: Api, root: string): Promise<void> {
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     await editorSettings.update('smoothScrolling', oldSmooth, global);
     await pairSettings.update('timing', oldTiming, global);
+    await pairSettings.update('pauseOnScroll', oldPauseOnScroll, global);
     fs.rmSync(filename, { force: true });
   }
 }

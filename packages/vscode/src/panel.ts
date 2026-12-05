@@ -214,6 +214,7 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
     private readonly chatOrder: { get: () => ChatOrder; set: (value: ChatOrder) => void },
     private readonly buildInfo: { version: string; build: string },
     private readonly terminalSettings: { get: () => boolean; set: (value: boolean) => void },
+    private readonly pauseOnScroll: { get: () => boolean; set: (value: boolean) => void },
     private readonly showTerminal: (id: number) => boolean,
     private readonly codePlayback: { get: () => CodePlayback; set: (value: CodePlayback) => void },
     private readonly replyBehavior: { get: () => 'interrupt' | 'finishAction'; set: (value: 'interrupt' | 'finishAction') => void },
@@ -285,6 +286,11 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
   /** Syncs the persisted terminal preference to the page. */
   showTerminalPreference(value: boolean): void {
     this.send({ type: 'showTerminals', value });
+  }
+
+  /** Syncs the pause-on-scroll preference to the page. */
+  showPauseOnScroll(value: boolean): void {
+    this.send({ type: 'pauseOnScroll', value });
   }
 
   /** Syncs the command approval cue preference to the current page. */
@@ -982,6 +988,7 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
         const workerId = controller().activeWorkerId();
         this.send(workerId === undefined ? { type: 'workerActive' } : { type: 'workerActive', id: workerId });
         this.showTerminalPreference(this.terminalSettings.get());
+        this.showPauseOnScroll(this.pauseOnScroll.get());
         this.showSpeed(this.speed.get());
         this.showReadingSpeed(this.readingSpeed.get());
         this.showCodePlayback(this.codePlayback.get());
@@ -1025,6 +1032,9 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
         return;
       case 'chatOrder':
         if (message.value === 'newestFirst' || message.value === 'oldestFirst') this.chatOrder.set(message.value);
+        return;
+      case 'pauseOnScroll':
+        if (typeof message.value === 'boolean') this.pauseOnScroll.set(message.value);
         return;
       case 'showTerminals':
         // specs/TerminalPanel.tla, `SetAuto`.

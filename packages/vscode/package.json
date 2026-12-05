@@ -2,7 +2,7 @@
   "name": "ai-pair",
   "displayName": "AI Pair",
   "description": "Pair program with an AI agent: a second cursor that types at a human pace and narrates what it's doing.",
-  "version": "0.57.5",
+  "version": "0.58.0",
   "publisher": "mattyv",
   "author": {
     "name": "mattyv"
@@ -213,6 +213,11 @@
     "configuration": {
       "title": "AI Pair",
       "properties": {
+        "aiPair.pauseOnScroll": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pause playback when scrolling the current target out of view. Switching files can still pause playback."
+        },
         "aiPair.speech.contextEnabled": {
           "type": "boolean",
           "default": false,

@@ -98,6 +98,7 @@ inside `<< >>` and `{ }`), so the specs are not run through it.
 | `NavigatorFollowup.cfg` | two files, two texts, plain handback and visible lines | holds | 864 |
 | `NavigatorCommentary.cfg` | three modes, up to three changes, pending notice and canceled replay | holds | 1,566 |
 | `EditEvents.cfg` | one file, 3 texts, `MaxEdits = 4` | holds | 843 |
+| `ScrollPause.cfg` | both preference values, viewport and file events | holds | 8 |
 | `Scroll.cfg` | `NumLines = 8` lines, a view of `ViewHeight = 4`, `MaxMoves = 2`, `MaxFollowSwitches = 2`, `scrollBeyondLastLine` on and off, the programmer's turn | holds | 14,131 |
 | `ProjectGuide.cfg` | every tree of depth 2 over two names, any of its guides ignored by git | holds (`ASSUME`s) | |
 | `VoiceLanguage.cfg` | every voice of five providers, four documented, with five forms of ID and two keys | holds (`ASSUME`s) | |
@@ -3124,6 +3125,8 @@ reason is not modeled.
 
 ### `SettingRoundTrip`: panel settings across a slow link
 
+The playback pause-on-scroll checkbox uses this same setting round trip; it adds no new modeled transition.
+
 `SettingRoundTrip.tla` follows a panel setting from `Set`, through writes in
 flight to VS Code's user settings, to `Land` or `Fail`, with `PageLoad` and
 `Reload` at any time (#119). In a remote window the write crosses VS Code's
@@ -4847,3 +4850,27 @@ authorize a launch notice.
 | `RecheckNoAuthority` | Retain acceptance when a recheck starts | `CurrentNotice: starting a recheck immediately revokes the previous launch notice` |
 | `CurrentNotice` | Drop notice identity | `CurrentNotice: starting a recheck immediately revokes the previous launch notice` |
 | `Progress` | Disable both notice and drop | `scopes late launch diagnostics and an asynchronous recheck to their page` |
+
+### `ScrollPause`: preference for viewport changes
+
+The model considers both preference values, changes between them, scrolls that
+hide the target, and file switches. It abstracts the existing navigation and
+following guards, and treats each event's pause request independently; changing
+a preference does not cancel an existing pause. `ScrollPause.cfg` checks 8
+reachable states without fairness assumptions.
+
+| Invariant | Code test |
+|---|---|
+| `TypeOK` | TypeScript checks the corresponding types. |
+| `ScrollMatchesSetting` | `editor.test.ts`: ScrollMatchesSetting: applies the current setting to scrolls; `navigator_editor.e2e.test.ts`: ScrollMatchesSetting and FileAlwaysPauses; `integration_paused_scroll.ts`: native VS Code scrolls |
+| `FileAlwaysPauses` | `editor.test.ts`: FileAlwaysPauses: switching files still pauses when scroll pauses are disabled |
+
+| Mutation | Counterexample |
+|---|---|
+| An invalid event cause | `TypeOK` |
+| Scroll always pauses | `ScrollMatchesSetting` |
+| File switch uses the setting | `FileAlwaysPauses` |
+
+`Set` models a settings change, `Scroll` the editor's visible-ranges callback,
+and `SwitchFile` its active-editor callback. A scroll with the default enabled
+must request a pause, so a model that never pauses fails `ScrollMatchesSetting`.

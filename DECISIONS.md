@@ -1553,3 +1553,18 @@ optional for compatibility with older Facepalm releases. Version 0.56.1
 distinguishes this combination from both branches' independent 0.56.0 builds.
 This candidate is for testing; hardware and platform verification remain
 separate from protocol and automated test evidence.
+
+## Scroll pause preference (#163)
+
+`aiPair.pauseOnScroll` defaults to true and is read for each viewport event, so
+existing behavior is preserved and changes apply immediately. Only the pause
+caused by hiding the followed target is disabled; switching files and other
+pause reasons remain independent. Changing the setting does not clear a pause
+already in effect. The editor remains the event adapter and the controller
+continues to own pause state, so the architecture's ownership is unchanged.
+
+
+The Pair Settings Playback section exposes `aiPair.pauseOnScroll` using the existing
+stored-setting round trip. VS Code remains the preference owner, and companion
+pages send the same validated intent. Failed writes restore the stored value.
+This adds a control to an existing boundary, with no architecture ownership change.
