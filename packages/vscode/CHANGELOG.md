@@ -2,7 +2,7 @@
 
 ## 0.58.0
 
--   Set `aiPair.pauseOnScroll` to false to keep playback going when you scroll
+-   Toggle pause on scroll in Pair Settings under Playback, or set `aiPair.pauseOnScroll` to false to keep playback going when you scroll
     the followed target out of view. Switching files can still pause it (#163).
 
 ## 0.57.5

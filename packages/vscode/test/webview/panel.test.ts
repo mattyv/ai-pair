@@ -4454,3 +4454,15 @@ it('replaces stale stream identity when a worker ID is reused', () => {
   expect(text('worker-history')).toContain('New');
   expect(text('worker-history')).not.toContain('Old');
 });
+
+it('reflects and changes the pause-on-scroll preference', () => {
+  const checkbox = element('pause-on-scroll');
+  if (!(checkbox instanceof window.HTMLInputElement)) throw new TypeError('missing checkbox');
+  send({ type: 'pauseOnScroll', value: true });
+  expect(checkbox.checked).toBe(true);
+  checkbox.checked = false;
+  checkbox.dispatchEvent(new window.Event('change', { bubbles: true }));
+  expect(posted()).toContainEqual({ type: 'pauseOnScroll', value: false });
+  send({ type: 'pauseOnScroll', value: true });
+  expect(checkbox.checked).toBe(true);
+});

@@ -31,6 +31,14 @@ export async function settingRoundTripPaths(api: Api): Promise<void> {
   await until(() => settings().get('chatOrder') === 'oldestFirst', 'the chat order was not saved');
   await settings().update('chatOrder', undefined, global);
 
+  const pauseBefore = settings().inspect('pauseOnScroll')?.globalValue;
+  try {
+    api.panelMessage({ type: 'pauseOnScroll', value: false });
+    await until(() => settings().get('pauseOnScroll') === false, 'pause on scroll was not saved');
+  } finally {
+    await settings().update('pauseOnScroll', pauseBefore, global);
+  }
+
   const workerBefore = {
     enabled: settings().get('worker.enabled'),
     codex: settings().get('worker.codexModel'),
@@ -71,6 +79,7 @@ export async function settingRoundTripPaths(api: Api): Promise<void> {
       [{ type: 'navigatorCommentary', value: 'quiet' }, 'navigator commentary'],
       [{ type: 'chatOrder', value: 'oldestFirst' }, 'chat order'],
       [{ type: 'showTerminals', value: true }, 'show terminals'],
+      [{ type: 'pauseOnScroll', value: false }, 'pause on scroll'],
       [{ type: 'commandApprovalSound', value: true }, 'command approval sound'],
       [{ type: 'workerEnabled', value: workerBefore.enabled !== true }, 'worker enabled'],
       [{ type: 'workerModel', provider: 'codex', value: 'integration-rollback' }, 'Codex worker model'],

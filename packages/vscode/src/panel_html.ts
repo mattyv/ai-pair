@@ -140,6 +140,9 @@ export function panelHtml(cspSource: string, styleUri: string, scriptUri: string
         </select>
       </label>
       <p>Changes apply to the next typing action. You can also choose this in the toolbar.</p>
+      <label class="settings-check">
+        <input type="checkbox" data-ui="pause-on-scroll" checked> Pause when scrolling away from playback
+      </label>
       </div>
     </details>
     <details class="settings-section" data-ui="settings-shortcuts">

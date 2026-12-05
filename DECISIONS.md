@@ -1562,3 +1562,9 @@ caused by hiding the followed target is disabled; switching files and other
 pause reasons remain independent. Changing the setting does not clear a pause
 already in effect. The editor remains the event adapter and the controller
 continues to own pause state, so the architecture's ownership is unchanged.
+
+
+The Pair Settings Playback section exposes `aiPair.pauseOnScroll` using the existing
+stored-setting round trip. VS Code remains the preference owner, and companion
+pages send the same validated intent. Failed writes restore the stored value.
+This adds a control to an existing boundary, with no architecture ownership change.

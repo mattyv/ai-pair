@@ -3125,6 +3125,8 @@ reason is not modeled.
 
 ### `SettingRoundTrip`: panel settings across a slow link
 
+The playback pause-on-scroll checkbox uses this same setting round trip; it adds no new modeled transition.
+
 `SettingRoundTrip.tla` follows a panel setting from `Set`, through writes in
 flight to VS Code's user settings, to `Land` or `Fail`, with `PageLoad` and
 `Reload` at any time (#119). In a remote window the write crosses VS Code's

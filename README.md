@@ -504,7 +504,7 @@ and the reply box at the bottom. Your choice is saved across reloads.
 
 | Setting | |
 |---|---|
-| `aiPair.pauseOnScroll` | Pause when scrolling the followed target out of view (default on). Switching files can still pause playback. |
+| `aiPair.pauseOnScroll` | Pause when scrolling the followed target out of view (default on); also available in Pair Settings under Playback. Switching files can still pause playback. |
 | `aiPair.showTerminalsAutomatically` | Show Pair command terminals automatically (default off); also available in Pair Settings. |
 | `aiPair.codePlayback` | `typing` (default), `lines`, or `blocks`; also in the code display dropdown and Settings. Applies to the next typing action. |
 | `aiPair.chatOrder` | `newestFirst` (default) or `oldestFirst`; also available in the Pair panel settings. |

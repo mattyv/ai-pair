@@ -106,6 +106,7 @@ it('HistoryNeverSends: restored history cannot target a fresh owner reusing its 
       { get: () => 'newestFirst', set: () => {} },
       { version: 'test', build: 'test' },
       flag,
+      flag,
       () => false,
       { get: () => 'typing', set: () => {} },
       { get: () => 'interrupt', set: () => {} },

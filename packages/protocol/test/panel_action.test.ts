@@ -36,6 +36,7 @@ describe('cross-host panel actions', () => {
       { type: 'replyBehavior', value: 'finishAction' },
       { type: 'chatOrder', value: 'newestFirst' },
       { type: 'showTerminals', value: true },
+      { type: 'pauseOnScroll', value: false },
       { type: 'commandApprovalSound', value: true },
       { type: 'revokeCommandApprovals' },
       { type: 'commandApprovalSound', value: false },

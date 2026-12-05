@@ -433,3 +433,13 @@ test('disabling Facepalm closes an unanswered feedback card', async ({ page }) =
   await expect(card.getByRole('button')).toHaveCount(0);
   await expect(card).not.toContainText('Thanks');
 });
+
+test('playback settings', async ({ page }) => {
+  await load(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const playback = page.locator('[data-ui="settings-playback"]');
+  if ((await playback.getAttribute('open')) === null) await playback.locator('summary').click();
+  await playback.scrollIntoViewIfNeeded();
+  await expect(playback.getByRole('checkbox', { name: 'Pause when scrolling away from playback' })).toBeVisible();
+  await expect(page).toHaveScreenshot('playback-settings.png', { animations: 'disabled' });
+});

@@ -92,6 +92,7 @@ function harness(): { panel: NarrationPanel; wiring: ReturnType<typeof mockDeep<
     { get: () => 'newestFirst', set: vi.fn<(value: 'newestFirst' | 'oldestFirst') => void>() },
     { version: 'test', build: 'test' },
     { get: () => false, set: vi.fn<(value: boolean) => void>() },
+    { get: () => true, set: vi.fn<(value: boolean) => void>() },
     () => false,
     { get: () => 'typing', set: vi.fn<(value: 'typing' | 'lines' | 'blocks') => void>() },
     { get: () => 'interrupt', set: vi.fn<(value: 'interrupt' | 'finishAction') => void>() },

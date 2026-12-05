@@ -355,6 +355,15 @@ it.each([{ message: 'Change direction' }, { attach: true }])('retires local spee
   void current.dispose();
 });
 
+it('forwards pause-on-scroll intent to the workspace', () => {
+  const current = session();
+  routing().forward({ type: 'pauseOnScroll', value: false }, 7);
+  expect(fake.send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'panelAction', pageEpoch: 7, action: { type: 'pauseOnScroll', value: false } }),
+  );
+  void current.dispose();
+});
+
 it('forwards navigator commentary to the workspace', () => {
   const current = session();
   routing().forward({ type: 'navigatorCommentary', value: 'coach' }, 7);
@@ -521,16 +530,18 @@ it('provides safe local-only panel settings and refuses workspace operations', a
   invoke(field(args[7], 'set'), 'oldestFirst');
   expect(invoke(field(args[9], 'get'))).toBe(false);
   invoke(field(args[9], 'set'), true);
-  expect(invoke(args[10])).toBe(false);
-  expect(invoke(field(args[11], 'get'))).toBe('typing');
-  invoke(field(args[11], 'set'), 'lines');
-  expect(invoke(field(args[12], 'get'))).toBe('interrupt');
-  invoke(field(args[12], 'set'), 'finishAction');
-  expect(invoke(field(args[13], 'get'))).toBe(false);
-  invoke(field(args[13], 'set'), true);
-  expect(invoke(field(args[13], 'get'))).toBe(false);
-  expect(() => invoke(field(args[14], 'get'))).toThrow('Workspace operation is unavailable');
-  expect(() => invoke(field(args[14], 'set'), 'coach')).toThrow('Workspace operation is unavailable');
+  expect(invoke(field(args[10], 'get'))).toBe(true);
+  invoke(field(args[10], 'set'), false);
+  expect(invoke(args[11])).toBe(false);
+  expect(invoke(field(args[12], 'get'))).toBe('typing');
+  invoke(field(args[12], 'set'), 'lines');
+  expect(invoke(field(args[13], 'get'))).toBe('interrupt');
+  invoke(field(args[13], 'set'), 'finishAction');
+  expect(invoke(field(args[14], 'get'))).toBe(false);
+  invoke(field(args[14], 'set'), true);
+  expect(invoke(field(args[14], 'get'))).toBe(false);
+  expect(() => invoke(field(args[15], 'get'))).toThrow('Workspace operation is unavailable');
+  expect(() => invoke(field(args[15], 'set'), 'coach')).toThrow('Workspace operation is unavailable');
   void current.dispose();
 });
 
