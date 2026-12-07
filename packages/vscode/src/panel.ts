@@ -316,7 +316,7 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
     }
   }
 
-  showSpeechKeyStatus(hasKey: boolean): void {
+  showSpeechKeyStatus(hasKey: boolean | 'unavailable'): void {
     this.send({ type: 'speechKeyStatus', hasKey });
   }
 
@@ -328,7 +328,7 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
     this.send({ type: 'speechCatalog', value });
   }
 
-  showOpenRouterKeyStatus(hasKey: boolean): void {
+  showOpenRouterKeyStatus(hasKey: boolean | 'unavailable'): void {
     this.send({ type: 'openRouterKeyStatus', hasKey });
   }
 

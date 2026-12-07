@@ -123,7 +123,7 @@ inside `<< >>` and `{ }`), so the specs are not run through it.
 | `CoreMlCompute.cfg` | every host capability, model and Core ML outcome, three modes | holds | 82 |
 | `CloudNarration.cfg` | two generations, provider and credential epochs | holds | 264 |
 | `CloudNarration_Healthy.cfg` | two generations with a healthy key read | holds | 251 |
-| `SpeechSettings.cfg` | two credential reads and catalog requests | holds | 50,968 |
+| `SpeechSettings.cfg` | two credential reads and catalog requests | holds | 146,006 |
 | `ProviderChoice.cfg` | two ordered settings writes and credential change | holds | 122 |
 | `AudioOutput.cfg` | native jobs, route changes, retirement, and the system-default route (macOS helper, Linux PipeWire) | holds | 11,640 |
 | `OutputAdmission.cfg` | overlapping output checks and stale completion | holds | 140 |
@@ -2755,18 +2755,25 @@ The model's limitation on concurrent setup processes also applies here.
 ### `SpeechSettings`: credentials and account voices
 
 The model captures two immutable catalog request identities and credential
-reads. Provider, key and page changes invalidate old results. Explicit refresh
+reads. Provider, key and page changes invalidate old results. Storage read
+failures show an unknown key state rather than absence. The read abstraction
+allows a reply to recur and does not model storage internals or presence-check
+retry termination. Retry progress requires storage to settle and the credential
+epoch eventually to stop changing. Explicit refresh
 requests and delivered current replies progress under weak fairness. TLC checks
-50,968 states. Negative controls detect invalid types, retaining a catalog
+146,006 states. Negative controls detect invalid types, retaining a catalog
 across a provider change, accepting an old response after a new request,
 accepting a stale key read, changing a canceled prompt's key, disclosing a
-secret, refusing request dispatch, and refusing a current response.
+secret, refusing request dispatch, and refusing a current response. A
+read-failure mutation that reports absence violates `ReadSafe` (103 distinct
+states). Mutations for `TypeOK`, `CatalogSafe`, `AcceptedSafe`, `PromptSafe`,
+and `NoSecret` each violate their named invariant with `MaxEpoch = 3`.
 
 | Property | Test |
 |---|---|
 | `TypeOK` | `panel.test.ts`: NoSecret, TypeOK: forwards only nonsecret key actions and validated cloud selections. |
 | `CatalogSafe`, `AcceptedSafe`, `RequestProgress`, `ReplyProgress` | `speech_catalog.test.ts`: CatalogSafe, AcceptedSafe, RequestProgress, ReplyProgress: loads only on request and ignores stale results. |
-| `ReadSafe` | `speech_credentials.test.ts`: ReadSafe: waits for replacement and rejects a stale read after an external change. |
+| `ReadSafe` | `speech_credentials.test.ts`: ReadSafe: retries a superseded presence read without changing stored credentials; `speech_host.test.ts`: ReadSafe: reports unavailable secure storage for both providers without exposing the error; `speech_credentials_composed.e2e.test.ts`: ReadSafe: restores the stored credential to a new owner and uses it for a cloud request. |
 | `PromptSafe` | `speech_credentials.test.ts`: PromptSafe: stores only a prompted key and preserves it when a prompt is canceled. |
 | `NoSecret` | `extension.test.ts`: NoSecret: uses the native masked prompt and does not put a key in settings or logs. |
 

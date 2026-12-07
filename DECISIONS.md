@@ -1554,6 +1554,17 @@ distinguishes this combination from both branches' independent 0.56.0 builds.
 This candidate is for testing; hardware and platform verification remain
 separate from protocol and automated test evidence.
 
+## Secure credential read failures
+
+A rejected secure-storage read leaves key presence unknown and is reported in
+the panel as inaccessible storage; it is not evidence that a key is missing.
+VS Code may instead delete a secret after a decryption failure and return
+absence; the extension cannot distinguish that from a missing key. The
+panel disables actions that require a known key until a later successful check.
+Presence checks retry after supersession, while request credential reads remain
+fail closed. This does not repair the operating system keyring or recover a key
+that the platform cannot decrypt.
+
 ## Scroll pause preference (#163)
 
 `aiPair.pauseOnScroll` defaults to true and is read for each viewport event, so

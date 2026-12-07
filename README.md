@@ -149,7 +149,10 @@ Choose a provider in Settings:
     computers, including Intel Macs and Windows, offer only CPU.
 -   **ElevenLabs** uses a key saved through the secure VS Code prompt. Load
     account voices, select one, and preview it. Available voices depend on the
-    account. Narration and previews use account credits.
+    account. Narration and previews use account credits. If the panel cannot
+    read secure storage, check the system keyring and reload the VS Code
+    window. VS Code can also discard an encrypted key it cannot decrypt. It
+    then reports the key as missing and the key must be entered again.
 -   **OpenRouter** uses its own securely saved key. Load the account's eligible
     speech models and advertised voices dynamically, then choose PCM or MP3.
     A voice whose provider documents its language or accent names it, as in

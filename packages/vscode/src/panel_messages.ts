@@ -117,9 +117,9 @@ export type ToPanel =
   | { type: 'speechSettings'; value: SpeechSettings }
   | { type: 'speechComputeState'; value: SpeechComputeState }
   | { type: 'speechOutputCatalog'; value: OutputPreferenceView }
-  | { type: 'speechKeyStatus'; hasKey: boolean }
+  | { type: 'speechKeyStatus'; hasKey: boolean | 'unavailable' }
   | { type: 'speechCatalog'; value: CatalogView }
-  | { type: 'openRouterKeyStatus'; hasKey: boolean }
+  | { type: 'openRouterKeyStatus'; hasKey: boolean | 'unavailable' }
   | { type: 'openRouterCatalog'; value: OpenRouterCatalogView }
   | { type: 'speechSetupState'; pending: boolean; message: string }
   | { type: 'speechAudio'; id: number; pageId: number; wavBase64: string; durationMs: number }

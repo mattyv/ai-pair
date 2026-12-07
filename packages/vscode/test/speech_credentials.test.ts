@@ -123,3 +123,62 @@ it('isolates the OpenRouter credential in its own native secret slot', async () 
   expect(storage.store).toHaveBeenCalledWith('aiPair.openRouter.apiKey', 'new');
   expect(storage.delete).toHaveBeenCalledWith('aiPair.openRouter.apiKey');
 });
+
+it('ReadSafe: retries a superseded presence read without changing stored credentials', async () => {
+  const first = Promise.withResolvers<string | undefined>();
+  const storage = {
+    get: vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue('retained'),
+    store: vi.fn().mockResolvedValue(undefined),
+    delete: vi.fn().mockResolvedValue(undefined),
+  };
+  const prompt = vi.fn<() => Promise<string | undefined>>();
+  const credentials = new SpeechCredentials(storage, prompt, vi.fn<() => void>());
+  const reading = credentials.hasKey();
+  await Promise.resolve();
+  credentials.supersede();
+  first.resolve('retained');
+  expect(await reading).toBe(true);
+  expect(storage.get).toHaveBeenCalledTimes(2);
+  expect(storage.store).not.toHaveBeenCalled();
+  expect(storage.delete).not.toHaveBeenCalled();
+  expect(prompt).not.toHaveBeenCalled();
+});
+
+it('ReadSafe: restores a stored key in a new credential owner and propagates an unavailable store', async () => {
+  const storage = {
+    get: vi
+      .fn()
+      .mockResolvedValueOnce('retained')
+      .mockResolvedValueOnce('retained')
+      .mockRejectedValueOnce(new Error('private storage error')),
+    store: vi.fn().mockResolvedValue(undefined),
+    delete: vi.fn().mockResolvedValue(undefined),
+  };
+  const prompt = vi.fn<() => Promise<string | undefined>>();
+  const first = new SpeechCredentials(storage, prompt, vi.fn<() => void>());
+  const restarted = new SpeechCredentials(storage, prompt, vi.fn<() => void>());
+  expect(await first.hasKey()).toBe(true);
+  expect(await restarted.hasKey()).toBe(true);
+  await expect(restarted.hasKey()).rejects.toThrow();
+  expect(storage.store).not.toHaveBeenCalled();
+  expect(storage.delete).not.toHaveBeenCalled();
+  expect(prompt).not.toHaveBeenCalled();
+});
+
+it('ReadSafe: retries a superseded failed presence read and reports a confirmed missing key', async () => {
+  const first = Promise.withResolvers<string | undefined>();
+  const storage = {
+    get: vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined),
+    store: vi.fn().mockResolvedValue(undefined),
+    delete: vi.fn().mockResolvedValue(undefined),
+  };
+  const credentials = new SpeechCredentials(storage, vi.fn<() => Promise<string | undefined>>(), vi.fn<() => void>());
+  const reading = credentials.hasKey();
+  await Promise.resolve();
+  credentials.supersede();
+  first.reject(new Error('stale private error'));
+  expect(await reading).toBe(false);
+  expect(storage.get).toHaveBeenCalledTimes(2);
+  expect(storage.store).not.toHaveBeenCalled();
+  expect(storage.delete).not.toHaveBeenCalled();
+});

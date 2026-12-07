@@ -2371,7 +2371,7 @@ it('reports unavailable key status on a failed read and after successful command
   const h = activated(given);
   h.panel.wiring.speech.keyRefresh();
   await vi.waitFor(() => {
-    expect(h.panel.showSpeechKeyStatus).toHaveBeenCalledWith(false);
+    expect(h.panel.showSpeechKeyStatus).toHaveBeenCalledWith('unavailable');
   });
   vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('synthetic-key');
   await command('aiPair.setElevenLabsKey');
@@ -3474,7 +3474,7 @@ it('routes OpenRouter catalog, key failure, readiness and sanitized diagnostics'
   h.context.secrets.get.mockRejectedValueOnce(new Error('private'));
   wiring.openRouterKeyRefresh();
   await vi.waitFor(() => {
-    expect(h.panel.showOpenRouterKeyStatus).toHaveBeenCalledWith(false);
+    expect(h.panel.showOpenRouterKeyStatus).toHaveBeenCalledWith('unavailable');
   });
   expect(h.api.openRouterCatalog()).toBe(h.panel.showOpenRouterCatalog.mock.calls.at(-1)?.[0]);
   wiring.loadOpenRouterModels();

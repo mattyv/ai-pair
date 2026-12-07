@@ -2008,8 +2008,13 @@ function handle(message: ToPanel): void {
       return;
     }
     case 'openRouterKeyStatus':
-      openRouterHasKey = message.hasKey;
-      ui.openRouterKeyStatus.textContent = message.hasKey ? 'API key saved.' : 'No API key saved.';
+      openRouterHasKey = message.hasKey === true;
+      ui.openRouterKeyStatus.textContent =
+        message.hasKey === 'unavailable'
+          ? 'Could not read the API key from VS Code secure storage. Check your system keyring, then reload the VS Code window to retry.'
+          : message.hasKey
+            ? 'API key saved.'
+            : 'No API key saved.';
       syncSpeechProvider();
       return;
     case 'openRouterCatalog': {
@@ -2051,8 +2056,13 @@ function handle(message: ToPanel): void {
       return;
     }
     case 'speechKeyStatus':
-      cloudHasKey = message.hasKey;
-      ui.speechKeyStatus.textContent = message.hasKey ? 'API key saved.' : 'No API key saved.';
+      cloudHasKey = message.hasKey === true;
+      ui.speechKeyStatus.textContent =
+        message.hasKey === 'unavailable'
+          ? 'Could not read the API key from VS Code secure storage. Check your system keyring, then reload the VS Code window to retry.'
+          : message.hasKey
+            ? 'API key saved.'
+            : 'No API key saved.';
       syncSpeechProvider();
       return;
     case 'speechCatalog': {

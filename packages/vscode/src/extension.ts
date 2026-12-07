@@ -583,7 +583,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         publishReadiness();
       },
       () => {
-        if (!shuttingDown && epoch === openRouterKeyEpoch) panel.showOpenRouterKeyStatus(false);
+        if (!shuttingDown && epoch === openRouterKeyEpoch) panel.showOpenRouterKeyStatus('unavailable');
       },
     );
   }
@@ -608,7 +608,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       },
       () => {
         if (!shuttingDown && epoch === keyStatusEpoch) {
-          panel.showSpeechKeyStatus(false);
+          panel.showSpeechKeyStatus('unavailable');
           publishReadiness();
         }
       },

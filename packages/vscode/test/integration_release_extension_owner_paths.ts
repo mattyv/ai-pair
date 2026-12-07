@@ -34,13 +34,19 @@ function isContext(value: unknown): value is vscode.ExtensionContext {
 }
 
 /** Delegates the real context while giving an activation its own disposable list. */
-function scopedContext(context: vscode.ExtensionContext, subscriptions: vscode.Disposable[]): vscode.ExtensionContext {
+function scopedContext(
+  context: vscode.ExtensionContext,
+  subscriptions: vscode.Disposable[],
+  secrets: vscode.SecretStorage = context.secrets,
+): vscode.ExtensionContext {
   const scoped: unknown = new Proxy(
     {},
     {
       get(target, property): unknown {
         void target;
-        return property === 'subscriptions' ? subscriptions : Reflect.get(context, property, context);
+        if (property === 'subscriptions') return subscriptions;
+        if (property === 'secrets') return secrets;
+        return Reflect.get(context, property, context);
       },
       has(target, property): boolean {
         void target;
@@ -62,6 +68,13 @@ function isComputePanel(value: vscode.WebviewViewProvider): value is vscode.Webv
   showSpeechComputeState(state: SpeechComputeState): void;
 } {
   return 'showSpeechComputeState' in value && typeof value.showSpeechComputeState === 'function';
+}
+
+/** Identifies the panel's nonsecret credential-status delivery method. */
+function isKeyPanel(value: vscode.WebviewViewProvider): value is vscode.WebviewViewProvider & {
+  showSpeechKeyStatus(status: boolean | 'unavailable'): void;
+} {
+  return 'showSpeechKeyStatus' in value && typeof value.showSpeechKeyStatus === 'function';
 }
 
 /** Waits for a host state notification. */
@@ -90,11 +103,26 @@ export async function run(): Promise<void> {
   const originalExports: unknown = cached.exports;
   let actualContext: vscode.ExtensionContext | undefined;
   const firstSubscriptions: vscode.Disposable[] = [];
+  let secretRead: Promise<string | undefined> | undefined;
+  let secretReads = 0;
   cached.exports = {
     ...loaded,
     activate: (context: vscode.ExtensionContext): Api => {
       actualContext = context;
-      const scoped = scopedContext(context, firstSubscriptions);
+      const storage: vscode.SecretStorage = {
+        get: (key) => {
+          if (key !== 'aiPair.elevenLabs.apiKey') return Promise.resolve(undefined);
+          secretReads++;
+          const current = secretRead;
+          secretRead = undefined;
+          return current ?? Promise.resolve('synthetic-key');
+        },
+        keys: () => Promise.resolve([]),
+        store: () => Promise.resolve(),
+        delete: () => Promise.resolve(),
+        onDidChange: context.secrets.onDidChange,
+      };
+      const scoped = scopedContext(context, firstSubscriptions, storage);
       return loaded.activate(scoped);
     },
   };
@@ -102,6 +130,7 @@ export async function run(): Promise<void> {
   const target = vscode.ConfigurationTarget.Global;
   const originalEnabled = settings.inspect<unknown>('speech.enabled')?.globalValue;
   const originalMode = settings.inspect<unknown>('speech.computeMode')?.globalValue;
+  const originalProvider = settings.inspect<unknown>('speech.provider')?.globalValue;
   const secondSubscriptions: vscode.Disposable[] = [];
   const thirdSubscriptions: vscode.Disposable[] = [];
   let second: Api | undefined;
@@ -111,6 +140,7 @@ export async function run(): Promise<void> {
   const register = hostApi.window.registerWebviewViewProvider.bind(hostApi.window);
   const computeStates: SpeechComputeState[] = [];
   let restorePanel: (() => void) | undefined;
+  const keyStatuses: Array<boolean | 'unavailable'> = [];
   Object.defineProperty(hostApi.window, 'registerWebviewViewProvider', {
     ...registrationDescriptor,
     value: (id: string, provider: vscode.WebviewViewProvider, options?: { webviewOptions?: { retainContextWhenHidden?: boolean } }) => {
@@ -123,8 +153,19 @@ export async function run(): Promise<void> {
             original(state);
           },
         });
+        if (isKeyPanel(provider)) {
+          const show = provider.showSpeechKeyStatus.bind(provider);
+          Object.defineProperty(provider, 'showSpeechKeyStatus', {
+            configurable: true,
+            value: (status: boolean | 'unavailable') => {
+              keyStatuses.push(status);
+              show(status);
+            },
+          });
+        }
         restorePanel = () => {
           Reflect.deleteProperty(provider, 'showSpeechComputeState');
+          Reflect.deleteProperty(provider, 'showSpeechKeyStatus');
         };
       }
       return register(id, provider, options);
@@ -133,6 +174,7 @@ export async function run(): Promise<void> {
   try {
     // Restore GPU while disabled, then choose CPU before requesting warmup.
     await settings.update('speech.enabled', false, target);
+    await settings.update('speech.provider', 'kokoro', target);
     await settings.update('speech.computeMode', 'gpu', target);
     const first = await extension.activate();
     cached.exports = originalExports;
@@ -140,7 +182,36 @@ export async function run(): Promise<void> {
     savedOutput = actualContext.globalState.get('speechOutput');
     await first.ready;
     assert.ok(restorePanel, 'the real panel provider must be observed');
+    const firstRead = Promise.withResolvers<string | undefined>();
+    const firstBefore = secretReads;
+    keyStatuses.length = 0;
+    secretRead = firstRead.promise;
     first.panelMessage({ type: 'ready' });
+    await until(() => secretReads > firstBefore, 'the first key read');
+    await settings.update('speech.provider', 'elevenlabs', target);
+    firstRead.resolve('synthetic-key');
+    await until(() => secretReads >= firstBefore + 2 && keyStatuses.includes(true), 'a retried key read');
+    assert.ok(!keyStatuses.includes(false) && !keyStatuses.includes('unavailable'));
+    const failedRead = Promise.withResolvers<string | undefined>();
+    secretRead = failedRead.promise;
+    const before = secretReads;
+    keyStatuses.length = 0;
+    first.panelMessage({ type: 'ready' });
+    await until(() => secretReads > before, 'the second key read');
+    await settings.update('speech.provider', 'openrouter', target);
+    failedRead.reject(new Error('private stale storage error'));
+    await until(() => secretReads >= before + 2 && keyStatuses.includes(true), 'a retried failed key read');
+    assert.ok(!keyStatuses.includes(false) && !keyStatuses.includes('unavailable'));
+    const currentFailure = Promise.withResolvers<string | undefined>();
+    secretRead = currentFailure.promise;
+    const beforeFailure = secretReads;
+    keyStatuses.length = 0;
+    first.panelMessage({ type: 'ready' });
+    await until(() => secretReads > beforeFailure, 'the current key read');
+    currentFailure.reject(new Error('private storage error'));
+    await until(() => keyStatuses.includes('unavailable'), 'the unavailable key status');
+    assert.ok(!keyStatuses.includes(false));
+    await settings.update('speech.provider', 'kokoro', target);
     await until(() => computeStates.some((state) => state.requestedMode === 'gpu'), 'the restored GPU preference');
     computeStates.length = 0;
     await settings.update('speech.computeMode', 'auto', target);
@@ -221,6 +292,7 @@ export async function run(): Promise<void> {
     disposeAll(thirdSubscriptions);
     await loaded.deactivate();
     if (actualContext !== undefined) await actualContext.globalState.update('speechOutput', savedOutput);
+    await settings.update('speech.provider', originalProvider, target);
     await settings.update('speech.computeMode', originalMode, target);
     await settings.update('speech.enabled', originalEnabled, target);
   }
