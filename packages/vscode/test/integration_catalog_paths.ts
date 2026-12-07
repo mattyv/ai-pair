@@ -6,6 +6,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { z } from 'zod';
 import type { Report } from '@ai-pair/protocol';
 import type { Api } from '../src/extension';
+import { activationMutePaths } from './integration_activation_mute';
 import { cloudCompanionHost } from './integration_cloud_companion_host';
 import { cloudServicePaths } from './integration_cloud_service_paths';
 import { gpuProcessPaths } from './integration_gpu_process';
@@ -349,6 +350,9 @@ export async function run(): Promise<void> {
     } finally {
       await agent.close();
     }
+
+    await activationMutePaths(api, () => requests);
+    if (process.env.AI_PAIR_TEST_OUTPUT_MUTE_ONLY === '1') return;
 
     // The native host records the safe category from a real SpeechService request.
     const previousNarration = Math.max(0, ...(await events(api)).map((event) => event.seq));
