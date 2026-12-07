@@ -16,7 +16,7 @@ L, B, R, and F are lines, branches, regions, and functions covered. `-` is a
 file no tool measures; `test` is a test. Which spec covers which source file
 is in [specs/COVERAGE.md](specs/COVERAGE.md).
 
-Last updated: css, 2026-12-04.
+Last updated: css, 2026-12-07.
 
 | File | Type | Unit | Integration | TLC | Swift | Shell | CSS |
 |---|---|---|---|---|---|---|---|
@@ -441,6 +441,7 @@ Last updated: css, 2026-12-04.
 | `packages/vscode/test/speech_context_capabilities.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/speech_coreml.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/speech_credentials.test.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/vscode/test/speech_credentials_composed.e2e.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/speech_decode_bridge.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/speech_decode_lifecycle.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/speech_decode_output.e2e.test.ts` | TypeScript | test | test | test | - | - | test |

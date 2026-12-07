@@ -4455,6 +4455,20 @@ it('replaces stale stream identity when a worker ID is reused', () => {
   expect(text('worker-history')).not.toContain('Old');
 });
 
+it('ReadSafe: explains inaccessible secure storage for both cloud providers', () => {
+  send({ type: 'speechCloudSupport', supported: true });
+  send({ type: 'speechKeyStatus', hasKey: true });
+  send({ type: 'openRouterKeyStatus', hasKey: true });
+  send({ type: 'speechKeyStatus', hasKey: 'unavailable' });
+  expect(element('speech-key-remove')).toHaveProperty('disabled', true);
+  expect(element('speech-voices-load')).toHaveProperty('disabled', true);
+  expect(document.querySelector('[data-ui="speech-key-status"]')?.textContent).toContain('Could not read the API key');
+  send({ type: 'openRouterKeyStatus', hasKey: 'unavailable' });
+  expect(element('openrouter-key-remove')).toHaveProperty('disabled', true);
+  expect(element('openrouter-load')).toHaveProperty('disabled', true);
+  expect(document.querySelector('[data-ui="openrouter-key-status"]')?.textContent).toContain('Could not read the API key');
+});
+
 it('reflects and changes the pause-on-scroll preference', () => {
   const checkbox = element('pause-on-scroll');
   if (!(checkbox instanceof window.HTMLInputElement)) throw new TypeError('missing checkbox');

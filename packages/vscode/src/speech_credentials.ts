@@ -29,7 +29,16 @@ export class SpeechCredentials {
 
   /** Reports only key presence to UI callers. */
   async hasKey(): Promise<boolean> {
-    return (await this.read()) !== undefined;
+    // specs/SpeechSettings.tla, ReadReply: a superseded status probe retries.
+    for (;;) {
+      const epoch = this.epoch;
+      try {
+        const key = await this.read();
+        if (epoch === this.epoch) return key !== undefined;
+      } catch (error) {
+        if (epoch === this.epoch) throw error;
+      }
+    }
   }
 
   /** Prompts without prefilling, and stores a nonempty result. */

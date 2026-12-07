@@ -34,8 +34,8 @@ export interface SpeechHostPanel {
   admitSpeechDecode?(id: number, signal: AbortSignal): Promise<import('../../vscode/src/speech_types').OpenRouterAudioDecodeLease>;
   showSpeechReadiness(value: AudioDiagnostics): void;
   showSpeechCost(value: SessionSpeechCostView): void;
-  showSpeechKeyStatus(hasKey: boolean): void;
-  showOpenRouterKeyStatus(hasKey: boolean): void;
+  showSpeechKeyStatus(hasKey: boolean | 'unavailable'): void;
+  showOpenRouterKeyStatus(hasKey: boolean | 'unavailable'): void;
   showOpenRouterCatalog(value: OpenRouterCatalogView): void;
   showSpeechOutputCatalog(value: OutputPreferenceView): void;
   showSpeechCatalog(value: CatalogView): void;
@@ -357,7 +357,7 @@ export function createSpeechHost(options: SpeechHostOptions): SpeechHost {
         publishReadiness();
       },
       () => {
-        if (!disposed && epoch === openRouterKeyEpoch) options.panel()?.showOpenRouterKeyStatus(false);
+        if (!disposed && epoch === openRouterKeyEpoch) options.panel()?.showOpenRouterKeyStatus('unavailable');
       },
     );
   }
@@ -399,7 +399,7 @@ export function createSpeechHost(options: SpeechHostOptions): SpeechHost {
           keyConfigured = 'unknown';
           publishReadiness();
         }
-        if (!disposed && epoch === keyEpoch) options.panel()?.showSpeechKeyStatus(false);
+        if (!disposed && epoch === keyEpoch) options.panel()?.showSpeechKeyStatus('unavailable');
       },
     );
   }

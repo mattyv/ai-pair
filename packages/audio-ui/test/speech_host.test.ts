@@ -590,7 +590,7 @@ it('reports unavailable output and key failures without exposing their details',
   fakes.hasKey.mockRejectedValueOnce(new Error('secret'));
   host.panelSpeech.keyRefresh();
   await vi.waitFor(() => {
-    expect(panel.showSpeechKeyStatus).toHaveBeenCalledWith(false);
+    expect(panel.showSpeechKeyStatus).toHaveBeenCalledWith('unavailable');
   });
   fakes.stopAndWait.mockRejectedValueOnce(new Error('private'));
   fakes.preferencesWiring?.stop();
@@ -1352,7 +1352,7 @@ it('ignores stale key checks and reports only current key-check failure', async 
   host.panelSpeech.openRouterKeyRefresh();
   host.panelSpeech.openRouterKeyRefresh();
   await vi.waitFor(() => {
-    expect(panel.showOpenRouterKeyStatus).toHaveBeenCalledWith(false);
+    expect(panel.showOpenRouterKeyStatus).toHaveBeenCalledWith('unavailable');
   });
   old.resolve(true);
   await Promise.resolve();
@@ -1419,4 +1419,19 @@ it('applies pending and external context changes immediately and forwards sessio
   expect(fakes.setContextSession).toHaveBeenCalledWith(9, true);
   fakes.configChanged?.({ affectsConfiguration: () => true });
   expect(seen).toEqual([true, false, false]);
+});
+
+it('ReadSafe: reports unavailable secure storage for both providers without exposing the error', async () => {
+  fakes.hasKey.mockRejectedValueOnce(new Error('private storage detail'));
+  fakes.openHasKey.mockRejectedValueOnce(new Error('private storage detail'));
+  const { host, panel } = harness();
+  host.panelSpeech.keyRefresh();
+  host.panelSpeech.openRouterKeyRefresh();
+  await vi.waitFor(() => {
+    expect(panel.showSpeechKeyStatus).toHaveBeenCalledWith('unavailable');
+    expect(panel.showOpenRouterKeyStatus).toHaveBeenCalledWith('unavailable');
+  });
+  expect(host.audioDiagnostics().keyConfigured).toBe('unknown');
+  expect(JSON.stringify(panel.showSpeechKeyStatus.mock.calls)).not.toContain('private storage detail');
+  await host.dispose();
 });

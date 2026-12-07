@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.58.1
+
+-   Report rejected secure-storage reads instead of claiming an API key is
+    missing, and preserve key status across provider changes (#167).
+
 ## 0.58.0
 
 -   Toggle pause on scroll in Pair Settings under Playback, or set
