@@ -30,6 +30,7 @@ import { RemoteFacepalm } from './remote_facepalm';
 import { Diagnostics } from './diagnostics';
 import { collectDiagnostics } from './diagnostics_collector';
 import { SpeechService, type SpeechAudioEvent, type SpeechOutput } from './speech_service';
+import { createOutputMuteControl } from '../../audio-native/src/output_mute_factory';
 import { speechReady } from './speech_readiness';
 import { SpeechTempoClient } from './speech_tempo_client';
 import { NativeOutputDriver, discoverOutputs } from './speech_native_output';
@@ -1127,6 +1128,13 @@ export function activate(context: vscode.ExtensionContext): Api {
     },
   };
   const nativeOutput = new NativeOutputDriver();
+  const muteControl = cloudSupported
+    ? createOutputMuteControl(context.extensionPath, (muted) => {
+        if (!shuttingDown) speech.setOutputMuted(muted);
+      })
+    : Promise.resolve(undefined);
+  let muteOwner: number | undefined;
+  let muteEpoch = 0;
   // The default output plays natively on a local desktop: the packaged
   // CoreAudio helper on macOS (#82), PipeWire's default sink on Linux (#84).
   const systemOutput = systemOutputDriver(context.extensionPath, cloudSupported);
@@ -1138,6 +1146,26 @@ export function activate(context: vscode.ExtensionContext): Api {
     defaultOutput,
     currentPage: () => panel.speechReadyPageId(),
     audioEvent: handleSpeechEvent,
+    monitor: async (route, id) => {
+      muteOwner = id;
+      const epoch = ++muteEpoch;
+      const control = await muteControl;
+      if (shuttingDown || control === undefined || epoch !== muteEpoch) return;
+      control.setEnabled(config().get('speech.pauseOnOutputMute') !== false);
+      if (route === undefined) {
+        void control.clear();
+        return;
+      }
+      await control.select(route);
+    },
+    monitorFinished: (id) => {
+      if (muteOwner !== id) return;
+      muteOwner = undefined;
+      const epoch = ++muteEpoch;
+      void muteControl.then((control) => {
+        if (epoch === muteEpoch) void control?.suspend();
+      });
+    },
   });
   speech = new SpeechService({
     openRouterDiagnostic: (reason) => {
@@ -1175,7 +1203,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       catalog.invalidate();
       openRouterCatalog.invalidate();
     }
-    speechRetirement ??= Promise.all([previousRetirement, speech.dispose()]).then(() => {});
+    speechRetirement ??= Promise.all([previousRetirement, speech.dispose(), muteControl.then((control) => control?.dispose())]).then(
+      () => {},
+    );
     return speechRetirement;
   }
   stopSpeech = retireSpeech;
@@ -1425,6 +1455,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (e.affectsConfiguration('aiPair.worker.codexModel')) panel.showWorkerModel('codex', workerModels.codex.get());
       if (e.affectsConfiguration('aiPair.worker.claudeModel')) panel.showWorkerModel('claude', workerModels.claude.get());
       if (e.affectsConfiguration('aiPair.speech')) {
+        void muteControl.then((control) => {
+          if (!shuttingDown) control?.setEnabled(config().get('speech.pauseOnOutputMute') !== false);
+        });
         if (!computePending) {
           const mode: unknown = config().get('speech.computeMode');
           const next = mode === 'auto' || mode === 'gpu' ? mode : 'cpu';

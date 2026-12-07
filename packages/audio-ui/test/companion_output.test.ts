@@ -7,6 +7,8 @@ function fixture(
   page: () => number | undefined = () => 4,
   ready: () => boolean = () => true,
   localDiagnostic?: import('../../vscode/src/speech_service').SpeechOutput['localDiagnostic'],
+  monitor?: (route: string | undefined, id: number) => Promise<void>,
+  monitorFinished?: (id: number) => void,
 ) {
   const listener: { current: (event: AudioEvent) => void } = { current: vi.fn<(event: AudioEvent) => void>() };
   const lease = mock<AudioLease>();
@@ -18,6 +20,7 @@ function fixture(
     capabilities: vi.fn(),
     list: vi.fn(),
     admit,
+    route: vi.fn().mockReturnValue('a'),
     play,
     pause,
     resume: vi.fn().mockResolvedValue(undefined),
@@ -35,6 +38,8 @@ function fixture(
     choice: () => ({ kind: 'device', id: 'selected' }),
     ready,
     localDiagnostic,
+    monitor,
+    monitorFinished,
     event,
     status: vi.fn<import('../../vscode/src/speech_service').SpeechOutput['status']>(),
   });
@@ -52,6 +57,16 @@ function fixture(
 }
 
 describe('companion audio output', () => {
+  it('observes the admitted route before admitting synthesis', async () => {
+    const observation = Promise.withResolvers<void>();
+    const monitor = vi.fn(() => observation.promise);
+    const { output } = fixture(undefined, undefined, undefined, monitor);
+    const ready = output.prepare(7);
+    await Promise.resolve();
+    expect(monitor).toHaveBeenCalledWith('a', 7);
+    observation.resolve();
+    expect(await ready).toBe(true);
+  });
   it('reserves the chosen route before play and forwards matching terminal events', async () => {
     const { admit, play, output, event, send } = fixture();
     expect(await output.prepare(7)).toBe(true);
@@ -306,4 +321,16 @@ describe('companion audio output', () => {
     const withoutSink = fixture();
     withoutSink.output.localDiagnostic?.('ready');
   });
+});
+
+it('finishes only the canceled monitor once and ignores stale cancellation', async () => {
+  const monitor = vi.fn(() => Promise.resolve());
+  const finished = vi.fn<(id: number) => void>();
+  const { output } = fixture(undefined, undefined, undefined, monitor, finished);
+  expect(await output.prepare(7)).toBe(true);
+  output.cancel(8);
+  expect(finished).not.toHaveBeenCalled();
+  output.cancel(7);
+  output.cancel(7);
+  expect(finished.mock.calls).toEqual([[7]]);
 });

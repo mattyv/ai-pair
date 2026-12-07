@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.59.0
+
+-   Pause speech when its selected native Linux or macOS output is muted or
+    set to zero volume, and resume automatically on unmute while preserving
+    other pauses. Disable with `aiPair.speech.pauseOnOutputMute` (#161).
+
 ## 0.58.1
 
 -   Report rejected secure-storage reads instead of claiming an API key is

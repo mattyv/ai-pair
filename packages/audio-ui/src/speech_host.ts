@@ -2,6 +2,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { AudioAdapter, AudioCapabilities, AudioChoice } from '../../audio-native/src';
+import { createOutputMuteControl } from '../../audio-native/src/output_mute_factory';
 import type { SpeechDiagnosticEvent } from '../../vscode/src/diagnostics';
 import type { PanelWiring } from '../../vscode/src/panel';
 import type { SpeechState } from '../../vscode/src/panel_messages';
@@ -461,12 +462,37 @@ export function createSpeechHost(options: SpeechHostOptions): SpeechHost {
         : capability.deviceSelection && capability.backend === selected.backend && preferences.ready())
     );
   }
+  const muteControl = createOutputMuteControl(context.extensionPath, (muted) => {
+    if (!disposed) speech.setOutputMuted(muted);
+  });
+  let muteOwner: number | undefined;
+  let muteEpoch = 0;
   output = new CompanionOutput({
     adapter,
     connectionEpoch: options.connectionEpoch,
     page: options.page,
     choice,
     ready: outputReady,
+    monitor: async (route, id) => {
+      muteOwner = id;
+      const epoch = ++muteEpoch;
+      const control = await muteControl;
+      if (disposed || control === undefined || epoch !== muteEpoch) return;
+      control.setEnabled(config().get('speech.pauseOnOutputMute') !== false);
+      if (route === undefined) {
+        void control.clear();
+        return;
+      }
+      await control.select(route);
+    },
+    monitorFinished: (id) => {
+      if (muteOwner !== id) return;
+      muteOwner = undefined;
+      const epoch = ++muteEpoch;
+      void muteControl.then((control) => {
+        if (epoch === muteEpoch) void control?.suspend();
+      });
+    },
     event: (event) => {
       const terminal = speech.audioEvent(event);
       if (terminal !== undefined && observation?.id === event.id) {
@@ -719,6 +745,9 @@ export function createSpeechHost(options: SpeechHostOptions): SpeechHost {
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration('aiPair.speech')) return;
+      void muteControl.then((control) => {
+        if (!disposed) control?.setEnabled(config().get('speech.pauseOnOutputMute') !== false);
+      });
       if (!computePending) {
         const mode: unknown = config().get('speech.computeMode');
         const next = mode === 'auto' || mode === 'gpu' ? mode : 'cpu';
@@ -818,7 +847,7 @@ export function createSpeechHost(options: SpeechHostOptions): SpeechHost {
       catalog.invalidate();
       openRouterCatalog.invalidate();
       output.dispose();
-      await speech.dispose();
+      await Promise.all([speech.dispose(), muteControl.then((control) => control?.dispose())]);
     },
   };
 }

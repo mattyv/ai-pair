@@ -77,6 +77,15 @@ it('forwards discovery and starts the admitted exact route', async () => {
   expect(mocks.release).toHaveBeenCalledWith(owner);
 });
 
+it('exposes only the route owned by a current lease', async () => {
+  const adapter = new NativeAdapter({ list: () => Promise.resolve(devices), start: vi.fn() });
+  expect(adapter.route(lease)).toBeUndefined();
+  await adapter.admit(owner, { kind: 'device', id: 'a' });
+  expect(adapter.route(lease)).toBe('a');
+  await adapter.stop(owner);
+  expect(adapter.route(lease)).toBeUndefined();
+});
+
 it('rejects stale or unavailable admission and does not launch on cancellation', async () => {
   const discovery = Promise.withResolvers<AudioLease>();
   mocks.admit.mockReturnValueOnce(discovery.promise);

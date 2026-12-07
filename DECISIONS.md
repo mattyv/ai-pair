@@ -3,6 +3,50 @@
 This file records material product and engineering choices and their limits.
 Issue discussions and working notes hold the detailed evidence and history.
 
+## Pause speech on output mute (#161)
+
+Speech pauses when its selected local output is muted or its effective output
+volume is zero, and resumes automatically when audible output is restored.
+`aiPair.speech.pauseOnOutputMute` is enabled by default. Disabling it removes
+only the output-mute pause. The speech service combines this reason with the
+existing caller-owned pause; unmuting cannot clear manual, draft or remote
+pauses or restart canceled narration.
+
+Observation belongs to the local playback host and follows the concrete device
+bound at admission. A system-default change affects the next job; it cannot
+resume a current job still bound to a different muted device. Linux reads
+PipeWire output properties with bounded, serialized queries. macOS uses the
+packaged CoreAudio helper's property listeners. Browser fallback and Windows
+do not provide this observation in this version. No microphone is opened.
+Mute detection is asynchronous: polling and operating-system event delivery
+can consume part of the current clip before the pause takes effect. This is
+not a guarantee that every sample played during a mute transition is retained.
+Observation continues while a speech job is paused so unmuting can resume it.
+Completion, cancellation and speech disable retire the observer; the next
+admission checks its captured route again. Suspending observation preserves
+the last known mute fact for that route, without keeping an idle polling
+process alive.
+
+The initial observation gates speech. An unavailable initial observation allows
+existing playback behavior, without claiming audibility. A transient failure
+after observing mute retains that pause until a valid observation, route
+replacement or opt-out clears it. Query and watcher results are scoped to the
+route generation; stopping a process does not release ownership before close.
+
+The optional initial mute observation waits at most one second, including time
+spent waiting for a predecessor watcher to retire. It does not release that
+predecessor's physical slot when the deadline expires. Speech route admission
+has a 25-second overall deadline, increased from five seconds: Linux's existing
+default-output discovery and admission can perform four sequential operations
+bounded at five seconds each, followed by the optional observation. Normal
+successful checks finish immediately; this budget bounds a slow discovery
+path rather than adding a fixed startup delay.
+
+Muted narration keeps its position and completion promise pending. The native
+playback process retains its physical output lease while paused. The separate
+cross-application speech lock requested in #160 is not implemented on the base
+revision; its release and reacquisition remain that issue's responsibility.
+
 ## Working method
 
 -   Use test-driven development: write meaningful failing tests, implement the

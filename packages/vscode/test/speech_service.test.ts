@@ -1280,7 +1280,7 @@ it('times out admission and ignores its late success without sending text', asyn
   const pending = Promise.withResolvers<boolean>();
   output.prepare = vi.fn(() => pending.promise);
   const gate = service.speak('One');
-  await vi.advanceTimersByTimeAsync(5000);
+  await vi.advanceTimersByTimeAsync(25_000);
   await gate;
   pending.resolve(true);
   await settle();
@@ -1368,7 +1368,7 @@ it('retires pending admission on cancel, timeout, and disposal before late resul
     const gate = service.speak('One');
     if (reason === 'cancel') service.cancel();
     else if (reason === 'dispose') await service.dispose();
-    else await vi.advanceTimersByTimeAsync(5000);
+    else await vi.advanceTimersByTimeAsync(25_000);
     await gate;
     expect(cancelOutput).toHaveBeenCalledWith(1);
     pending.resolve(true);
@@ -3165,6 +3165,47 @@ describe('the next line, prepared ahead (#108, specs/SpeechLookahead.tla)', () =
     await settle();
     expect(h.sent).toHaveLength(3);
     h.service.cancel();
+  });
+
+  it('PauseSafety, ReadyProgress: unmuting does not clear a manual pause', async () => {
+    const h = ahead();
+    const { done } = await audible(h, 'One.', 1);
+    h.service.pause();
+    h.service.setOutputMuted(true);
+    h.service.setOutputMuted(false);
+    expect(h.output.control).not.toHaveBeenCalledWith(1, 7, 'resume');
+    h.service.resume();
+    expect(h.output.control).toHaveBeenCalledWith(1, 7, 'resume');
+    h.service.audioEvent({ id: 1, pageId: 7, event: 'ended' });
+    await done;
+  });
+
+  it('PauseSafety: initial output mute defers provider work until unmuted', async () => {
+    const h = ahead();
+    h.output.prepare = vi.fn(() => {
+      h.service.setOutputMuted(true);
+      return Promise.resolve(true);
+    });
+    const done = h.service.speak('One.');
+    await settle();
+    expect(h.sent).toHaveLength(0);
+    h.service.setOutputMuted(false);
+    await settle();
+    expect(h.sent).toHaveLength(1);
+    h.service.cancel();
+    await done;
+  });
+
+  it('reports paused when a new unit inherits an existing output mute', async () => {
+    const h = ahead();
+    h.service.setOutputMuted(true);
+    h.output.prepare = vi.fn().mockResolvedValue(true);
+    const done = h.service.speak('One.');
+    await settle();
+    expect(h.output.status).toHaveBeenLastCalledWith(1, 'paused');
+    expect(h.sent).toHaveLength(0);
+    h.service.cancel();
+    await done;
   });
 
   it('a line that took over a request fails with it, and ignores it once canceled', async () => {

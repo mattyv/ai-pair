@@ -349,6 +349,7 @@ function harness(
       vi.fn().mockResolvedValue({ backend: 'pipewire', location: 'ui', defaultOutput: true, deviceSelection: true, pauseResume: true }),
     list,
     admit: vi.fn(),
+    route: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     resume: vi.fn(),
