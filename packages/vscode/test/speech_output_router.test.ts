@@ -378,6 +378,10 @@ function systemHarness(supported: boolean | Promise<boolean>) {
   const driver = { available: vi.fn(() => true), play: vi.fn(() => true), control: vi.fn<(...args: unknown[]) => void>() };
   const system = {
     supported: vi.fn(() => Promise.resolve(supported)),
+    prepare: vi.fn<(event: (kind: 'started' | 'ended' | 'failed') => void) => Promise<string | undefined>>(() =>
+      Promise.resolve('default-uid'),
+    ),
+    playPrepared: vi.fn(() => true),
     available: vi.fn(() => true),
     play: vi.fn<(name: string, wav: Uint8Array, event: (kind: 'started' | 'ended' | 'failed') => void) => boolean>(() => true),
     control: vi.fn<(action: 'pause' | 'resume' | 'stop') => void>(),
@@ -402,8 +406,8 @@ describe('the system default through a verified helper (#82)', () => {
     expect(h.router.play(1, new Uint8Array(44), 1000)).toBe(7);
     expect(h.browser.play).not.toHaveBeenCalled();
     expect(h.driver.play).not.toHaveBeenCalled();
-    expect(h.system.play).toHaveBeenCalledWith('', expect.any(Uint8Array), expect.any(Function));
-    const event = h.system.play.mock.calls[0]?.[2];
+    expect(h.system.playPrepared).toHaveBeenCalledWith(expect.any(Uint8Array));
+    const event = h.system.prepare.mock.calls[0]?.[0];
     event?.('started');
     await Promise.resolve();
     expect(h.audioEvent).toHaveBeenCalledWith({ id: 1, pageId: 7, event: 'started' });
@@ -425,12 +429,12 @@ describe('the system default through a verified helper (#82)', () => {
     const h = systemHarness(true);
     expect(await h.router.prepare(1)).toBe(true);
     expect(h.router.play(1, new Uint8Array(44), 1000)).toBe(7);
-    h.system.play.mock.calls[0]?.[2]('ended');
+    h.system.prepare.mock.calls[0]?.[0]('ended');
     await Promise.resolve();
     h.system.supported.mockResolvedValue(false);
     expect(await h.router.prepare(2)).toBe(true);
     expect(h.router.play(2, new Uint8Array(44), 1000)).toBe(3);
-    expect(h.system.play).toHaveBeenCalledOnce();
+    expect(h.system.playPrepared).toHaveBeenCalledOnce();
     expect(h.browser.play).toHaveBeenCalledOnce();
     expect(h.system.supported).toHaveBeenCalledTimes(2);
   });
@@ -457,8 +461,402 @@ describe('the system default through a verified helper (#82)', () => {
 
   it('refuses playback when the system driver rejects the job', async () => {
     const h = systemHarness(true);
-    h.system.play.mockReturnValue(false);
+    h.system.playPrepared.mockReturnValue(false);
     expect(await h.router.prepare(1)).toBe(true);
     expect(h.router.play(1, new Uint8Array(44), 1000)).toBeUndefined();
   });
+});
+
+it('monitors the admitted system route before playing the same reservation', async () => {
+  const monitor = vi.fn(() => Promise.resolve());
+  const system = {
+    supported: vi.fn(() => Promise.resolve(true)),
+    available: vi.fn(() => false),
+    prepare: vi.fn(() => Promise.resolve('captured-output')),
+    playPrepared: vi.fn(() => true),
+    play: vi.fn(() => true),
+    control: vi.fn<(...args: unknown[]) => void>(),
+  };
+  system.available.mockReturnValueOnce(true).mockReturnValueOnce(true);
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    system,
+    monitor,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  expect(await router.prepare(1)).toBe(true);
+  expect(monitor).toHaveBeenCalledWith('captured-output', 1);
+  expect(router.play(1, new Uint8Array(44), 1000)).toBe(7);
+  expect(system.playPrepared).toHaveBeenCalledOnce();
+  expect(system.play).not.toHaveBeenCalled();
+});
+
+it('cancels a system reservation while admission is pending and rejects its late result', async () => {
+  const admitted = Promise.withResolvers<string | undefined>();
+  const system = {
+    supported: vi.fn(() => Promise.resolve(true)),
+    available: vi.fn(() => true),
+    prepare: vi.fn(() => admitted.promise),
+    playPrepared: vi.fn(() => true),
+    play: vi.fn(() => true),
+    control: vi.fn<(...args: unknown[]) => void>(),
+  };
+  const monitor = vi.fn(() => Promise.resolve());
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    system,
+    monitor,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  const pending = router.prepare(1);
+  await Promise.resolve();
+  router.invalidate();
+  expect(system.control).toHaveBeenCalledWith('stop');
+  admitted.resolve('old-output');
+  expect(await pending).toBe(false);
+  expect(monitor).not.toHaveBeenCalled();
+});
+
+it('rejects a late monitor completion after cancellation and forwards pause during admission', async () => {
+  const waiting = Promise.withResolvers<void>();
+  const system = {
+    supported: vi.fn(() => Promise.resolve(true)),
+    available: vi.fn(() => true),
+    prepare: vi.fn(() => Promise.resolve('captured-output')),
+    playPrepared: vi.fn(() => true),
+    play: vi.fn(() => true),
+    control: vi.fn<(...args: unknown[]) => void>(),
+  };
+  const monitor = vi.fn(() => waiting.promise);
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    system,
+    monitor,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  const pending = router.prepare(1);
+  await vi.waitFor(() => {
+    expect(monitor).toHaveBeenCalledOnce();
+  });
+  router.control(1, 7, 'pause');
+  expect(system.control).toHaveBeenCalledWith('pause');
+  router.invalidate();
+  waiting.resolve();
+  expect(await pending).toBe(false);
+  expect(system.control).toHaveBeenCalledWith('stop');
+  expect(router.play(1, new Uint8Array(44), 1000)).toBeUndefined();
+});
+
+it('cancels the matching monitored admission without a page and ignores late completion', async () => {
+  const waiting = Promise.withResolvers<void>();
+  const system = {
+    supported: vi.fn(() => Promise.resolve(true)),
+    available: vi.fn(() => true),
+    prepare: vi.fn(() => Promise.resolve('captured-output')),
+    playPrepared: vi.fn(() => true),
+    play: vi.fn(() => true),
+    control: vi.fn<(...args: unknown[]) => void>(),
+  };
+  const monitor = vi.fn(() => waiting.promise);
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    system,
+    monitor,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => undefined,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  const pending = router.prepare(1);
+  await vi.waitFor(() => {
+    expect(monitor).toHaveBeenCalledOnce();
+  });
+  router.cancel(2);
+  expect(system.control).not.toHaveBeenCalled();
+  router.cancel(1);
+  expect(system.control).toHaveBeenCalledOnce();
+  expect(system.control).toHaveBeenCalledWith('stop');
+  waiting.resolve();
+  expect(await pending).toBe(false);
+  expect(router.play(1, new Uint8Array(44), 1000)).toBeUndefined();
+});
+
+it('retires a prepared system route when superseded, canceled, or unable to play', async () => {
+  const h = systemHarness(true);
+  expect(await h.router.prepare(1)).toBe(true);
+  h.router.cancel(1);
+  expect(h.system.control).toHaveBeenCalledWith('stop');
+  expect(h.router.play(1, new Uint8Array(44), 1)).toBeUndefined();
+  expect(await h.router.prepare(2)).toBe(true);
+  h.router.control(2, 7, 'stop');
+  expect(h.router.play(2, new Uint8Array(44), 1)).toBeUndefined();
+  expect(await h.router.prepare(3)).toBe(true);
+  h.driver.available.mockReturnValue(false);
+  expect(h.router.play(3, new Uint8Array(44), 1)).toBeUndefined();
+  expect(h.system.control).toHaveBeenCalledTimes(3);
+  h.driver.available.mockReturnValue(true);
+  expect(await h.router.prepare(4)).toBe(true);
+  expect(await h.router.prepare(5)).toBe(true);
+  expect(h.system.control).toHaveBeenCalledTimes(4);
+});
+
+it('rejects failed system admission and ignores events from an obsolete reservation', async () => {
+  const h = systemHarness(true);
+  h.system.prepare.mockResolvedValueOnce(undefined);
+  expect(await h.router.prepare(1)).toBe(false);
+  expect(await h.router.prepare(2)).toBe(true);
+  const stale = h.system.prepare.mock.calls[1]?.[0];
+  h.router.cancel(2);
+  expect(await h.router.prepare(2)).toBe(true);
+  expect(h.router.play(2, new Uint8Array(44), 1)).toBe(7);
+  stale?.('ended');
+  await Promise.resolve();
+  expect(h.audioEvent).not.toHaveBeenCalled();
+});
+
+it('stops an admitted system route when no page is available', async () => {
+  const system = {
+    supported: vi.fn(() => Promise.resolve(true)),
+    available: vi.fn(() => true),
+    prepare: vi.fn(() => Promise.resolve('output')),
+    playPrepared: vi.fn(() => true),
+    play: vi.fn(() => true),
+    control: vi.fn<(...args: unknown[]) => void>(),
+  };
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    system,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => undefined,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  expect(await router.prepare(1)).toBe(true);
+  expect(router.play(1, new Uint8Array(44), 1)).toBeUndefined();
+  expect(system.control).toHaveBeenCalledWith('stop');
+});
+
+it('rejects a monitor failure for either system or explicit routes', async () => {
+  const system = {
+    supported: vi.fn(() => Promise.resolve(true)),
+    available: vi.fn(() => true),
+    prepare: vi.fn(() => Promise.resolve('output')),
+    playPrepared: vi.fn(() => true),
+    play: vi.fn(() => true),
+    control: vi.fn<(...args: unknown[]) => void>(),
+  };
+  let selected: OutputChoice = { kind: 'default' };
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    system,
+    monitor: vi.fn(() => Promise.reject(new Error('monitor unavailable'))),
+    discover: () => Promise.resolve({ supported: true, devices: [{ choice: native, label: 'A', available: true }] }),
+    choice: () => selected,
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  expect(await router.prepare(1)).toBe(false);
+  expect(system.control).toHaveBeenCalledWith('stop');
+  selected = native;
+  expect(await router.prepare(2)).toBe(false);
+});
+
+it('rejects a canceled explicit route after its monitor settles', async () => {
+  const waiting = Promise.withResolvers<void>();
+  const monitor = vi.fn(() => waiting.promise);
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    monitor,
+    discover: () => Promise.resolve({ supported: true, devices: [{ choice: native, label: 'A', available: true }] }),
+    choice: () => native,
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  const pending = router.prepare(1);
+  await vi.waitFor(() => {
+    expect(monitor).toHaveBeenCalledWith('sink_a', 1);
+  });
+  router.cancel(1);
+  waiting.resolve();
+  expect(await pending).toBe(false);
+});
+
+it('does not stop a successor when an invalidated monitor rejects late', async () => {
+  const waiting = Promise.withResolvers<void>();
+  const system = {
+    supported: vi.fn(() => Promise.resolve(true)),
+    available: vi.fn(() => true),
+    prepare: vi.fn(() => Promise.resolve('output')),
+    playPrepared: vi.fn(() => true),
+    play: vi.fn(() => true),
+    control: vi.fn<(...args: unknown[]) => void>(),
+  };
+  const monitor = vi.fn().mockReturnValueOnce(waiting.promise).mockResolvedValue(undefined);
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    system,
+    monitor,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  const old = router.prepare(1);
+  await vi.waitFor(() => {
+    expect(monitor).toHaveBeenCalledOnce();
+  });
+  router.cancel(1);
+  expect(await router.prepare(2)).toBe(true);
+  waiting.reject(new Error('stale monitor failed'));
+  expect(await old).toBe(false);
+  expect(system.control).toHaveBeenCalledTimes(1);
+  expect(router.play(2, new Uint8Array(44), 1)).toBe(7);
+});
+
+it('clears the native monitor for browser fallback before reserving playback', async () => {
+  const monitor = vi.fn(() => Promise.resolve());
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    monitor,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(() => 7), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  expect(await router.prepare(1)).toBe(true);
+  expect(monitor).toHaveBeenCalledWith(undefined, 1);
+  expect(router.play(1, new Uint8Array(44), 1)).toBe(7);
+});
+
+it('rejects canceled or failed browser monitor clearing', async () => {
+  const waiting = Promise.withResolvers<void>();
+  const monitor = vi.fn().mockReturnValueOnce(waiting.promise).mockRejectedValueOnce(new Error('clear failed'));
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    monitor,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(() => 7), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  const pending = router.prepare(1);
+  router.cancel(1);
+  waiting.resolve();
+  expect(await pending).toBe(false);
+  expect(await router.prepare(2)).toBe(false);
+});
+
+it('finishes the matching monitor once on cancellation, without suspending a successor', async () => {
+  const finished = vi.fn<(id: number) => void>();
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    discover: () => Promise.resolve({ supported: true, devices: [{ choice: native, label: 'A', available: true }] }),
+    choice: () => native,
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    monitor: () => Promise.resolve(),
+    monitorFinished: finished,
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  expect(await router.prepare(1)).toBe(true);
+  router.cancel(1);
+  expect(await router.prepare(2)).toBe(true);
+  router.cancel(1);
+  expect(finished.mock.calls).toEqual([[1]]);
+  router.cancel(2);
+  expect(finished.mock.calls).toEqual([[1], [2]]);
+});
+
+it('finishes and stops a prepared system reservation when its page closes', async () => {
+  const finished = vi.fn<(id: number) => void>();
+  const system = {
+    supported: vi.fn(() => Promise.resolve(true)),
+    available: vi.fn(() => true),
+    prepare: vi.fn(() => Promise.resolve('output')),
+    playPrepared: vi.fn(() => true),
+    play: vi.fn(() => true),
+    control: vi.fn<(...args: unknown[]) => void>(),
+  };
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    system,
+    monitor: () => Promise.resolve(),
+    monitorFinished: finished,
+    discover: vi.fn(),
+    choice: () => ({ kind: 'default' }),
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  expect(await router.prepare(1)).toBe(true);
+  router.pageClosed(7);
+  expect(finished).toHaveBeenCalledWith(1);
+  expect(system.control).toHaveBeenCalledWith('stop');
+  expect(router.play(1, new Uint8Array(44), 1)).toBeUndefined();
+});
+
+it('stops active native playback and finishes its monitor only when its page closes', async () => {
+  const finished = vi.fn<(id: number) => void>();
+  const driver = { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() };
+  const router = new SpeechOutputRouter({
+    driver,
+    discover: () => Promise.resolve({ supported: true, devices: [{ choice: native, label: 'A', available: true }] }),
+    choice: () => native,
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    monitor: () => Promise.resolve(),
+    monitorFinished: finished,
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  expect(await router.prepare(1)).toBe(true);
+  expect(router.play(1, new Uint8Array(44), 1)).toBe(7);
+  router.pageClosed(8);
+  expect(driver.control).not.toHaveBeenCalled();
+  expect(finished).not.toHaveBeenCalled();
+  router.pageClosed(7);
+  expect(driver.control).toHaveBeenCalledWith('stop');
+  expect(finished).toHaveBeenCalledWith(1);
+});
+
+it.each([native, { kind: 'default' } as const])('ignores a canceled route monitor rejection for $kind', async (choice) => {
+  const pendingMonitor = Promise.withResolvers<void>();
+  const monitor = vi.fn(() => pendingMonitor.promise);
+  const finished = vi.fn<(id: number) => void>();
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    discover: () => Promise.resolve({ supported: true, devices: [{ choice: native, label: 'A', available: true }] }),
+    choice: () => choice,
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    monitor,
+    monitorFinished: finished,
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  const preparing = router.prepare(1);
+  await vi.waitFor(() => {
+    expect(monitor).toHaveBeenCalledOnce();
+  });
+  router.cancel(1);
+  pendingMonitor.reject(new Error('stale monitor'));
+  expect(await preparing).toBe(false);
+  expect(finished.mock.calls).toEqual([[1]]);
 });

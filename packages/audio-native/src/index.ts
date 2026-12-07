@@ -32,6 +32,8 @@ export interface AudioAdapter {
   capabilities(): Promise<AudioCapabilities>;
   list(): Promise<AudioDevice[]>;
   admit(owner: AudioOwner, choice: AudioChoice): Promise<AudioLease>;
+  /** Returns the exact output captured by a live admission. */
+  route(lease: AudioLease): string | undefined;
   play(lease: AudioLease, wav: Uint8Array, part?: number): Promise<void>;
   pause(owner: AudioOwner): Promise<void>;
   resume(owner: AudioOwner): Promise<void>;

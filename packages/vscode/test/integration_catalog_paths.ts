@@ -6,6 +6,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { z } from 'zod';
 import type { Report } from '@ai-pair/protocol';
 import type { Api } from '../src/extension';
+import { activationMutePaths } from './integration_activation_mute';
 import { cloudCompanionHost } from './integration_cloud_companion_host';
 import { cloudServicePaths } from './integration_cloud_service_paths';
 import { gpuProcessPaths } from './integration_gpu_process';
@@ -140,6 +141,7 @@ export async function run(): Promise<void> {
   const routerRequests: Array<{ url: URL; init: RequestInit | undefined }> = [];
   let routerDenied = false;
   let requests = 0;
+  let successfulNarration = false;
   let sawMore = false;
   let api: Api | undefined;
   const settings = vscode.workspace.getConfiguration('aiPair');
@@ -185,6 +187,11 @@ export async function run(): Promise<void> {
         if (url.hostname !== 'api.elevenlabs.io') return realFetch(input, init);
         requests++;
         if (url.origin === 'https://api.elevenlabs.io' && url.pathname === '/v1/text-to-speech/test_voice' && init?.method === 'POST') {
+          if (successfulNarration) {
+            const pcm = new Uint8Array(4800);
+            pcm[0] = 1;
+            return Promise.resolve(new Response(pcm, { headers: { 'content-type': 'audio/pcm' } }));
+          }
           return Promise.resolve(new Response('private provider response', { status: 429 }));
         }
         if (url.origin !== 'https://api.elevenlabs.io' || url.pathname !== '/v2/voices' || init?.method !== 'GET') {
@@ -290,6 +297,53 @@ export async function run(): Promise<void> {
     globalThis.clearTimeout = realClearTimeout;
     Object.defineProperty(vscode.commands, 'executeCommand', commandDescriptor);
     await vscode.commands.executeCommand('aiPair.setElevenLabsKey');
+    if (process.env.AI_PAIR_TEST_OUTPUT_MUTE_ONLY === '1') {
+      api.panelMessage({ type: 'speechSettings', value });
+      for (
+        let attempt = 0;
+        attempt < 100 && vscode.workspace.getConfiguration('aiPair').get('speech.provider') !== 'elevenlabs';
+        attempt++
+      ) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 50);
+        });
+      }
+      assert.equal(vscode.workspace.getConfiguration('aiPair').get('speech.provider'), 'elevenlabs');
+      await vscode.commands.executeCommand('aiPair.narration.focus');
+      for (let attempt = 0; attempt < 100 && !api.speechPageReady(); attempt++) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 50);
+        });
+      }
+      assert.ok(api.speechPageReady(), 'the legacy panel did not become ready');
+      mode = 'voices';
+      const beforeCatalog = requests;
+      api.panelMessage({ type: 'speechVoicesLoad' });
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (requests > beforeCatalog) break;
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 50);
+        });
+      }
+      assert.ok(requests > beforeCatalog, 'mock voice catalog was not requested');
+      for (let attempt = 0; attempt < 100; attempt++) {
+        api.panelMessage({ type: 'speechSettings', value: { ...value, enabled: true, elevenLabsVoice: 'test_voice' } });
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 50);
+        });
+        if (vscode.workspace.getConfiguration('aiPair').get('speech.elevenLabsVoice') === 'test_voice') break;
+      }
+      assert.equal(vscode.workspace.getConfiguration('aiPair').get('speech.elevenLabsVoice'), 'test_voice');
+      assert.equal(vscode.workspace.getConfiguration('aiPair').get('speech.enabled'), true);
+      await activationMutePaths(
+        api,
+        () => requests,
+        (success) => {
+          successfulNarration = success;
+        },
+      );
+      return;
+    }
     api.panelMessage({ type: 'speechSettings', value });
     for (let attempt = 0; attempt < 100 && vscode.workspace.getConfiguration('aiPair').get('speech.provider') !== 'elevenlabs'; attempt++) {
       await new Promise<void>((resolve) => {
@@ -350,6 +404,13 @@ export async function run(): Promise<void> {
       await agent.close();
     }
 
+    await activationMutePaths(
+      api,
+      () => requests,
+      (success) => {
+        successfulNarration = success;
+      },
+    );
     // The native host records the safe category from a real SpeechService request.
     const previousNarration = Math.max(0, ...(await events(api)).map((event) => event.seq));
     await api.previewSpeech();

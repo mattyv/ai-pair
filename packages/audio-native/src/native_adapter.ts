@@ -86,6 +86,9 @@ export class NativeAdapter implements AudioAdapter {
       throw new Error('Audio output is unavailable.');
     }
   }
+  route(lease: AudioLease): string | undefined {
+    return this.job?.lease === lease ? this.admission.route(lease) : undefined;
+  }
   async play(lease: AudioLease, wav: Uint8Array, ordinal = 0): Promise<void> {
     const job = this.job;
     if (

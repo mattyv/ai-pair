@@ -137,6 +137,12 @@ Code goes without a spec for one of these reasons:
 | `protocol.ts` | helper event framing and sequence checks | `LocalAudioOwnership`; protocol unit tests |
 | `index.ts` | adapter contracts | Types |
 | `helper_location.ts` | helper path resolution | Glue; helper-location unit tests |
+| `native_adapter.ts` | `route`: captured device for a current lease | `LocalAudioAdmission`; stale-lease unit test |
+| `output_mute_monitor.ts` | selection, initial observation, retry, suspend, clear and disposal | `OutputMute`; solitary lifecycle tests and real child-process retirement test |
+| `output_mute_control.ts` | `select`, `observe`, `setEnabled`, `suspend`, `clear`, `dispose` | `OutputMute`, `OutputMuteInitial`; independent holds, same-route unknown and stale initial-result regressions |
+| `output_mute_factory.ts` | `createOutputMuteControl` | Glue; platform selection and verified-helper unit tests |
+| `linux_output_mute.ts` | `outputMuteFromDump` and object validation | Pure; malformed graph, exact sink and effective volume tests |
+| `linux_mute_watcher.ts`, `macos_mute_watcher.ts` | source process startup, bounded observation, stop and close | `OutputMute` models resource ownership; protocol and process tests check OS adapter behavior |
 
 ## audio-ui
 
@@ -148,6 +154,7 @@ Code goes without a spec for one of these reasons:
 | `companion_session.ts`, `speech_host.ts` | readiness query and host facts | `SpeechReminder` abstracts readiness; concrete local checks: unit and integration tests |
 | `speech_host.ts` | restored output discovery and disposal | `OutputPreference` (`Init`), `OutputDiscoveryLifecycle` (`Complete`); solitary and fake-adapter composed tests |
 | `companion_output.ts` | page and job ownership | `LocalAudioAdmission`, `LocalAudioOwnership`, `MultipartAudioLease`; native integration pending |
+| `speech_host.ts`, `companion_output.ts` | captured-route monitor admission and matched-job suspension | Glue to `OutputMute`; solitary wiring and composed speech tests |
 
 ## vscode
 
@@ -211,10 +218,13 @@ Code goes without a spec for one of these reasons:
 | `speech_pcm.ts` | bounded PCM conversion and thinking interval | Pure; unit and integration tests |
 | `speech_service.ts` | worker, audio and page lifecycle; pause, cancel, timeouts | `Narration`, `SpeechWorker`, `WarmSynthesisWorker`, `SpeechTempo`, `SentencePipeline`, `CloudNarration`, `OutputAdmission`, `OutputHandoff`; timer bounds and local platform checks: unit and integration tests |
 | `speech_service.ts` | `attentionCue` and fixed waveform cache admission, invalidation and completion | `AttentionCache`; concrete settings, context exclusion, route and tempo reuse: solitary service tests |
+| `speech_service.ts` | `setOutputMuted`, combined pause transitions, initial provider hold and resume continuation | `OutputMute`, `OutputMuteResume`; service regressions and VS Code-host composed fixture |
 | `remote_narration.ts`, companion `companion_narration.ts` | attention cue job and terminal acknowledgement | `RemoteCue`; connection, job and page identity: transport and companion tests; physical output leases retain their existing models |
 | `speech_readiness.ts` | provider, settings and output readiness checks | `SpeechReminder` abstracts readiness; concrete checks: unit and integration tests |
 | `speech_native_output.ts` | discovery and native process lifecycle | `AudioOutput`; isolated PipeWire integration and unit tests |
 | `speech_output_router.ts` | route reservation and playback ownership | `AudioOutput`, `OutputAdmission`, `OutputHandoff`, `OutputReplacement` |
+| `speech_output_router.ts`, `speech_system_output.ts` | early device admission, monitor hooks, cancellation and retirement | `OutputMute`, `OutputAdmission`, `AudioOutput`; solitary and composed route tests |
+| `extension.ts` | mute configuration and local playback monitor wiring | Glue to `OutputMute`; solitary host tests and activated Linux-host integration fixture |
 | `speech_output_types.ts` | route and device types | Types |
 | `speech_output_preferences.ts` | selection, discovery and ordered persistence | `OutputPreference` |
 | `speech_synthesis.ts`, `speech_waveform.ts` | complete-token and waveform bounds | `ActionValidation` (`TokenBounds`, `PhonemeCoverage`); PCM encoding: Pure |

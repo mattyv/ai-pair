@@ -159,6 +159,7 @@ interface ActiveSpeech {
   speed: number;
   resolve(): void;
   phase: 'admitting' | 'loading' | 'synthesizing' | 'transforming' | 'prepared' | 'playing';
+  admitted?: boolean;
   wav: Uint8Array;
   durationMs: number;
   pageId?: number;
@@ -256,7 +257,7 @@ const START_TIMEOUT_MS = LOCAL_WORKER_TIMEOUT_MS;
 // Three 120-second proof stages plus the physical probe and scheduling allowance.
 const GPU_PROOF_TIMEOUT_MS = 400_000;
 /** Maximum time to discover a selected output before provider requests. */
-const OUTPUT_TIMEOUT_MS = 5000;
+const OUTPUT_TIMEOUT_MS = 25_000;
 /** Extra unpaused time allowed after the waveform's duration. */
 const PLAYBACK_GRACE_MS = 5000;
 const MIN_WAV_BYTES = LOCAL_MIN_WAV_BYTES;
@@ -269,6 +270,8 @@ export class SpeechService implements NarrationPort {
   private nextId = 1;
   private current?: ActiveSpeech;
   private paused = false;
+  private externalPause = false;
+  private outputMuted = false;
   private readonly lifecycle: SpeechLifecycle;
   private cloudBusy?: CloudSlot;
   /** The next line core announced while one plays, until that line begins (#108). */
@@ -611,7 +614,11 @@ export class SpeechService implements NarrationPort {
       if (this.current !== current) return;
       this.clearTimer(current);
       if (ready !== true) this.fail(current, 'Selected speech output is unavailable.');
-      else this.beginProvider(current);
+      else {
+        current.admitted = true;
+        if (!this.outputMuted) this.beginProvider(current);
+        else this.options.output.status(current.id, 'paused');
+      }
     } catch {
       if (this.current === current) this.fail(current, 'Selected speech output is unavailable.');
     }
@@ -1162,6 +1169,31 @@ export class SpeechService implements NarrationPort {
 
   /** Pauses current playback and its watchdog without advancing reading. */
   pause(): void {
+    this.externalPause = true;
+    this.applyPause();
+  }
+
+  /** Holds or releases only the selected output's mute pause. */
+  setOutputMuted(muted: boolean): void {
+    // specs/OutputMute.tla, Event: output mute is independent of the external pause.
+    this.outputMuted = muted;
+    this.applyPause();
+  }
+
+  /** Resumes only after all independent speech pause reasons clear. */
+  resume(): void {
+    this.externalPause = false;
+    this.applyPause();
+  }
+
+  private applyPause(): void {
+    const shouldPause = this.externalPause || this.outputMuted;
+    if (shouldPause === this.paused) return;
+    if (shouldPause) this.pausePlayback();
+    else this.resumePlayback();
+  }
+
+  private pausePlayback(): void {
     this.paused = true;
     const current = this.current;
     if (current === undefined) return;
@@ -1173,15 +1205,19 @@ export class SpeechService implements NarrationPort {
     this.options.output.status(current.id, 'paused');
   }
 
-  /** Resumes only the current generation after all pause reasons clear. */
-  resume(): void {
+  private resumePlayback(): void {
     this.paused = false;
     const current = this.current;
     if (current === undefined) return;
-    if (current.phase === 'prepared') {
+    if (current.phase === 'admitting' && current.admitted === true) {
+      this.beginProvider(current);
+    } else if (current.phase === 'prepared') {
       this.play(current);
     } else if (current.phase === 'playing' && current.pageId !== undefined) {
+      const part = current.part;
       this.options.output.control(current.id, current.pageId, 'resume');
+      // specs/OutputMuteResume.tla, Continue: callbacks may pause or retire this part.
+      if (this.current !== current || this.paused || current.phase !== 'playing' || current.part !== part) return;
       this.arm(current, current.remaining);
       this.options.output.status(current.id, current.started ? 'speaking' : 'preparing');
       this.lookahead(current);

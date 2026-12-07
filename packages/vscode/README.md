@@ -1,7 +1,7 @@
 # AI Pair
 
-With Remote SSH, install AI Pair 0.57.1 on the remote host and AI Pair Local
-Audio 0.57.1 locally. Install and turn on Facepalm on the local machine, then
+With Remote SSH, install AI Pair 0.59.0 on the remote host and AI Pair Local
+Audio 0.59.0 locally. Install and turn on Facepalm on the local machine, then
 run `facepalm-daemon approve ai-pair` there. Pair Settings shows the local
 Facepalm status and opens its local settings. This works with speech disabled,
 cloud speech, or local speech. Camera frames and approval tokens stay local;
@@ -138,3 +138,9 @@ The command prompt offers **Run once**, **Allow this command**,
 **Allow all for session**, and **Skip**. **Require command approval** clears
 session grants. When a task is complete, the agent summarizes in Pair and
 listens until you end the session.
+
+On native Linux and macOS outputs, speech pauses when the selected output is
+muted or set to zero volume, then resumes automatically when unmuted. Other
+pauses remain in place. Set `aiPair.speech.pauseOnOutputMute` to false to turn
+this off. Windows and browser fallback do not detect output mute. If the
+initial mute check is unavailable, normal playback remains enabled.

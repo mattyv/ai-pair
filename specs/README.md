@@ -131,6 +131,9 @@ inside `<< >>` and `{ }`), so the specs are not run through it.
 | `OutputReplacement.cfg` | view replacement and old-page disposal | holds | 22 |
 | `OutputDiscoveryLifecycle.cfg` | discovery completion after disposal | holds | 5 |
 | `OutputPreference.cfg` | ordered choice, discovery and failed persistence | holds | 934 |
+| `OutputMute.cfg` | two route generations, independent pauses, monitor retirement and initial evidence | holds | 500 |
+| `OutputMuteInitial.cfg` | initial snapshot racing a newer observation | holds | 13 |
+| `OutputMuteResume.cfg` | a synchronous pause during output resume | holds | 4 |
 | `LocalAudioAdmission.cfg` | capability, device snapshot and cloud admission | holds | 624 |
 | `LocalAudioOwnership.cfg` | local ownership, directional sequences and lease loss | holds | 3,632 |
 | `LocalAudioReconnect.cfg` | two losses, up to three attempts each, one closed view, late frames of old epochs | holds | 411 |
@@ -4882,3 +4885,55 @@ reachable states without fairness assumptions.
 `Set` models a settings change, `Scroll` the editor's visible-ranges callback,
 and `SwitchFile` its active-editor callback. A scroll with the default enabled
 must request a pause, so a model that never pauses fails `ScrollMatchesSetting`.
+
+### `OutputMute`: independent output pauses and retirement
+
+`OutputMute.cfg` checks two route-generation changes, one watcher at a time,
+independent manual and output holds, cancellation, opt-out and disposal. Weak
+fairness assumes a requested initial observation eventually arrives or times
+out, and a retiring watcher eventually closes. The latter is an environmental
+assumption: the implementation keeps ownership when a process cannot be reaped.
+TLC generated 2,179 states and found 500 distinct states. `OutputMuteInitial.cfg`
+separately checks the asynchronous initial-result race: 21 states generated,
+13 distinct states. `OutputMuteResume.cfg` checks reentrant pause while a resume
+callback is in progress: six states generated, four distinct. Weak fairness
+assumes the callback continuation eventually runs. These bounded models do not
+establish hardware audibility.
+
+| Property | Implementation evidence |
+|---|---|
+| `TypeOK` | Model state domains; no direct code test. |
+| `PauseSafety`, `ReadyProgress` | `speech_service.test.ts`: unmuting does not clear a manual pause; initial output mute defers provider work until unmuted. |
+| `NoUnwantedPlayback` | `speech_output_router.test.ts`: cancellation during monitor admission; late results cannot start playback. |
+| `RetirementOwned`, `MuteProgress` | `output_mute_monitor.test.ts`: route replacement waits for close; failed watcher restarts after close. |
+| `InitialObservation` | `output_mute_monitor.test.ts`: returns unknown after one second even when a predecessor cannot retire. |
+| `NoIdleRequest` | `output_mute_control.test.ts`: does not restart an idle watcher when the setting is re-enabled. |
+| `SameRouteRetains` | `output_mute_control.test.ts`: retains a known mute when the same route becomes unknown. |
+| `CurrentOnly` | `output_mute_monitor.test.ts`: ignores callbacks after route replacement. |
+| `LatestWins`, `Delivery` | `output_mute_control.test.ts`: an older initial result cannot override a newer stream observation. |
+| `PausedHasNoWatchdog`, `Continuation` | `speech_service.test.ts`: a synchronous pause during resume keeps the watchdog frozen. |
+
+The following temporary mutations were checked and discarded:
+
+| Mutation | Detected property |
+|---|---|
+| Put a request outside the generation domain | `TypeOK` |
+| Play after manual pause | `PauseSafety` |
+| Never start a ready requested unit | `ReadyProgress` |
+| Play without a requested unit | `NoUnwantedPlayback` |
+| Release the watcher slot before close | `RetirementOwned` |
+| Accept an obsolete route's completion | `CurrentOnly` |
+| Remove fairness for requesting an observation | `InitialObservation` |
+| Request a watcher without a speech unit | `NoIdleRequest` |
+| Clear mute on same-route selection | `SameRouteRetains` |
+| Remove close fairness | `MuteProgress` |
+| Apply the initial snapshot after a newer event | `LatestWins` |
+| Remove delivery fairness | `Delivery` |
+| Arm the watchdog after a reentrant pause | `PausedHasNoWatchdog` |
+| Remove resume-continuation fairness | `Continuation` |
+
+`Suspend` invalidates the idle watcher's generation and requests retirement
+without clearing the last observation. `output_mute_control.test.ts` checks
+that a finished job does not restart on a setting change and that a same-route
+unknown retains its previous mute. The router and companion output tests check
+that only the matching job can finish its monitor.

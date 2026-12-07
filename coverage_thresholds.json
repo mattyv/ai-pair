@@ -60,12 +60,30 @@
       "functions": 100
     }
   },
+  "packages/audio-native/src/linux_mute_watcher.ts": {
+    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+  },
+  "packages/audio-native/src/linux_output_mute.ts": {
+    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+  },
+  "packages/audio-native/src/macos_mute_watcher.ts": {
+    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+  },
   "packages/audio-native/src/native_adapter.ts": {
     "unit": {
       "lines": 100,
       "branches": 100,
       "functions": 100
     }
+  },
+  "packages/audio-native/src/output_mute_control.ts": {
+    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+  },
+  "packages/audio-native/src/output_mute_factory.ts": {
+    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+  },
+  "packages/audio-native/src/output_mute_monitor.ts": {
+    "unit": { "lines": 100, "branches": 100, "functions": 100 }
   },
   "packages/audio-native/src/ownership.ts": {
     "unit": {
@@ -1023,6 +1041,13 @@
     }
   },
   "packages/vscode/src/speech_pcm.ts": {
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
+  },
+  "packages/vscode/src/speech_output_router.ts": {
     "unit": {
       "lines": 100,
       "branches": 100,
