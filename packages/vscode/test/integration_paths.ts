@@ -471,6 +471,41 @@ export async function playerPaths(api: Api, root: string): Promise<void> {
   console.log('the player: every refusal, every way a run ends, a failed save, and an interrupt in each pause');
 }
 
+/** Checks that the real demo explains and ends after a programmer interrupt. */
+export async function interruptedDemoPaths(api: Api): Promise<void> {
+  const controller = api.controller;
+  // A real interrupt immediately after demo admission must make it explain why it stops.
+  // The exact method is restored below and called with its original receiver.
+  // oxlint-disable-next-line typescript/unbound-method
+  const startDemo = controller.start;
+  const previousEvents = new Set(api.history());
+  let interruptedDemo = false;
+  controller.start = async (...args) => {
+    const report = await startDemo.apply(controller, args);
+    interruptedDemo = true;
+    controller.userInterrupt();
+    return report;
+  };
+  try {
+    await api.playDemo();
+    assert.equal(interruptedDemo, true, 'the demo never started');
+    assert.equal(controller.isActive, false, 'the interrupted demo did not end');
+    assert.ok(
+      api
+        .history()
+        .some(
+          (event) =>
+            !previousEvents.has(event) &&
+            event.type === 'say' &&
+            event.text === "I'm a scripted demo, so I can't adapt to that. Let's stop here.",
+        ),
+      'the interrupted demo did not explain why it stopped',
+    );
+  } finally {
+    controller.start = startDemo;
+  }
+}
+
 /** Plays the controller's paths: the programmer's input with and without a session, and calls cut short. */
 export async function controllerPaths(api: Api, root: string): Promise<void> {
   const { controller } = api;
@@ -746,6 +781,8 @@ export async function extensionPaths(api: Api, root: string): Promise<void> {
     await sleep(POLL_MS);
   }
   assert.equal(controller.isActive, false, 'the demo is still playing');
+
+  await interruptedDemoPaths(api);
   await settings.update('speed', undefined, global);
   await settings.update('readingSpeed', undefined, global);
 
