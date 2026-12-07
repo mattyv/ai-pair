@@ -3208,6 +3208,25 @@ describe('the next line, prepared ahead (#108, specs/SpeechLookahead.tla)', () =
     await done;
   });
 
+  it('PausedHasNoWatchdog: a synchronous pause during resume keeps the watchdog frozen', async () => {
+    const h = ahead();
+    const { done } = await audible(h, 'One.', 1);
+    h.service.pause();
+    h.output.control.mockImplementation((id, page, action) => {
+      void id;
+      void page;
+      if (action === 'resume') h.service.setOutputMuted(true);
+    });
+    h.service.resume();
+    expect(h.output.status).toHaveBeenLastCalledWith(1, 'paused');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(h.output.status).not.toHaveBeenCalledWith(1, 'unavailable', expect.any(String));
+    h.output.control.mockReset();
+    h.service.setOutputMuted(false);
+    h.service.audioEvent({ id: 1, pageId: 7, event: 'ended' });
+    await done;
+  });
+
   it('a line that took over a request fails with it, and ignores it once canceled', async () => {
     const h = ahead();
     const { done: first } = await audible(h, 'One.', 1);

@@ -11,6 +11,9 @@ volume is zero, and resumes automatically when audible output is restored.
 only the output-mute pause. The speech service combines this reason with the
 existing caller-owned pause; unmuting cannot clear manual, draft or remote
 pauses or restart canceled narration.
+Playback callbacks may synchronously pause or replace the current unit. After
+requesting resume, the service rechecks the unit, part and combined pause state
+before restarting its watchdog or reporting playback as active.
 
 Observation belongs to the local playback host and follows the concrete device
 bound at admission. A system-default change affects the next job; it cannot

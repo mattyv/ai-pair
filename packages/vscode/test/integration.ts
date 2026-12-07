@@ -1,3 +1,4 @@
+import { outputMutePaths } from './integration_output_mute';
 // Runs inside a real VS Code (see scripts/integration.sh): plays the demo and checks the result,
 // then that changes the programmer didn't make are reported as not theirs, interrupting only batches
 // planned against the text before them, and that a programmer edit interrupts, with an exact report.
@@ -1649,6 +1650,7 @@ export async function run(): Promise<void> {
   await badSpeechSettings(api);
   await flowGatePaths(api, root);
   await speechCoveragePaths(api);
+  await outputMutePaths();
   await lookaheadHintPaths(api);
   await gpuCheckPaths(api);
   await messageReceiptPaths(api);

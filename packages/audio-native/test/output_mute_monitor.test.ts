@@ -147,3 +147,32 @@ it('keeps physical ownership when stop and an observer throw', async () => {
   secondClosed.resolve();
   await dispose;
 });
+
+it('clears idle owners and cancels a pending restart on route change', async () => {
+  vi.useFakeTimers();
+  try {
+    const firstClosed = Promise.withResolvers<void>();
+    const secondClosed = Promise.withResolvers<void>();
+    const start = vi.fn((route: string, observe: (muted: boolean | undefined) => void) => {
+      observe(false);
+      return { closed: route === 'first' ? firstClosed.promise : secondClosed.promise, stop: vi.fn<() => void>() };
+    });
+    const monitor = new OutputMuteMonitor(start, vi.fn<(muted: boolean) => void>());
+    await monitor.clear();
+    await monitor.select('first');
+    firstClosed.resolve();
+    await Promise.resolve();
+    const next = monitor.select('second');
+    await next;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(start).toHaveBeenCalledTimes(2);
+    secondClosed.resolve();
+    await Promise.resolve();
+    await monitor.clear();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(start).toHaveBeenCalledTimes(2);
+    await monitor.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});

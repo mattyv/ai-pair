@@ -1,4 +1,6 @@
+/* oxlint-disable typescript/unbound-method -- These collaborators are receiver-independent Vitest mocks. */
 import { beforeEach, expect, it, vi } from 'vitest';
+import { mock } from 'vitest-mock-extended';
 const tempoPaths = vi.hoisted(() => [] as string[]);
 vi.mock('../../vscode/src/speech_tempo_client', () => ({
   SpeechTempoClient: class {
@@ -14,6 +16,9 @@ import type { SpeechDiagnosticEvent } from '../../vscode/src/diagnostics';
 import { createSpeechHost } from '../src/speech_host';
 
 const fakes = vi.hoisted(() => ({
+  muteNotify: undefined as ((muted: boolean) => void) | undefined,
+  muteFactory: vi.fn<typeof import('../../audio-native/src/output_mute_factory').createOutputMuteControl>().mockResolvedValue(undefined),
+  setOutputMuted: vi.fn<(muted: boolean) => void>(),
   configureContext: vi.fn<() => void>(),
   setContextSession: vi.fn<(id: string | number, ongoing: boolean) => void>(),
   gpuClientFactory: vi.fn<typeof import('../../vscode/src/speech_gpu_client').createGpuSynthesisClient>(),
@@ -97,6 +102,12 @@ const fakes = vi.hoisted(() => ({
     .fn()
     .mockResolvedValue({ path: '/model', source: 'https://example.test', revision: 'abc', verified: false, download: 'missing' }),
 }));
+vi.mock('../../audio-native/src/output_mute_factory', () => ({
+  createOutputMuteControl: (root: string, changed: (muted: boolean) => void) => {
+    fakes.muteNotify = changed;
+    return fakes.muteFactory(root, changed);
+  },
+}));
 
 vi.mock('../../vscode/src/session_speech_cost', () => ({
   SessionSpeechCost: class {
@@ -146,6 +157,7 @@ vi.mock('vscode', () => ({
 }));
 vi.mock('../../vscode/src/speech_service', () => ({
   SpeechService: class {
+    setOutputMuted = fakes.setOutputMuted;
     private value: import('../../vscode/src/speech_compute_types').SpeechComputeState;
     private generation = 0;
     private readonly changed?: import('../../vscode/src/speech_service').SpeechServiceOptions['computeChanged'];
@@ -309,6 +321,7 @@ vi.mock('../src/companion_output', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  fakes.muteFactory.mockReset().mockResolvedValue(undefined);
   fakes.platform.mockReturnValue({ supported: true });
   fakes.config.clear();
   fakes.uiKind = 1;
@@ -391,6 +404,53 @@ it('keeps the OpenRouter cost ledger in the local companion host', () => {
   const snapshot = { seen: true, total: 0.03, pending: 0, partial: false };
   fakes.costPublish?.(snapshot);
   expect(panel.showSpeechCost).toHaveBeenCalledWith(snapshot);
+});
+
+it('routes mute observations and retires only the matching monitor owner', async () => {
+  const control = mock<import('../../audio-native/src/output_mute_control').OutputMuteControl>();
+  control.select.mockResolvedValue(undefined);
+  control.clear.mockResolvedValue(undefined);
+  control.suspend.mockResolvedValue(undefined);
+  control.dispose.mockResolvedValue(undefined);
+  fakes.muteFactory.mockResolvedValue(control);
+  const { host } = harness();
+  fakes.muteNotify?.(true);
+  expect(fakes.setOutputMuted).toHaveBeenCalledWith(true);
+  const output = fakes.outputWiring;
+  if (output?.monitor === undefined || output.monitorFinished === undefined) throw new Error('Missing mute wiring');
+  await output.monitor('speaker', 1);
+  expect(control.setEnabled).toHaveBeenCalledWith(true);
+  expect(control.select).toHaveBeenCalledWith('speaker');
+  output.monitorFinished(2);
+  expect(control.suspend).not.toHaveBeenCalled();
+  output.monitorFinished(1);
+  await Promise.resolve();
+  expect(control.suspend).toHaveBeenCalledOnce();
+  await output.monitor(undefined, 3);
+  expect(control.clear).toHaveBeenCalledOnce();
+  await host.dispose();
+  fakes.muteNotify?.(false);
+  expect(fakes.setOutputMuted).toHaveBeenCalledOnce();
+});
+
+it('ignores an obsolete monitor selection and delayed retirement', async () => {
+  const pending = Promise.withResolvers<import('../../audio-native/src/output_mute_control').OutputMuteControl | undefined>();
+  fakes.muteFactory.mockReturnValue(pending.promise);
+  const { host } = harness();
+  const output = fakes.outputWiring;
+  if (output?.monitor === undefined || output.monitorFinished === undefined) throw new Error('Missing mute wiring');
+  const first = output.monitor('old', 1);
+  output.monitorFinished(1);
+  const next = output.monitor('new', 2);
+  const control = mock<import('../../audio-native/src/output_mute_control').OutputMuteControl>();
+  control.select.mockResolvedValue(undefined);
+  control.dispose.mockResolvedValue(undefined);
+  pending.resolve(control);
+  await Promise.all([first, next]);
+  expect(control.select).toHaveBeenCalledOnce();
+  expect(control.select).toHaveBeenCalledWith('new');
+  expect(control.suspend).not.toHaveBeenCalled();
+  await host.dispose();
 });
 
 it('ignores a late cost update after the host is disposed', async () => {

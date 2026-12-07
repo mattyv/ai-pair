@@ -75,6 +75,7 @@ it.each([
   Buffer.from('{"version":1,"sequence":0.5,"type":"state","muted":true}\n'),
   Buffer.from([0xff, 10]),
   Buffer.alloc(4097, 97),
+  Buffer.from('[]\n'),
 ])('rejects malformed, oversized, and out-of-order frames', async (input) => {
   const child = new EventEmitter();
   const stdout = new EventEmitter();
@@ -89,6 +90,34 @@ it.each([
   expect(observe).toHaveBeenLastCalledWith(undefined);
   child.emit('close');
   await watcher.closed;
+});
+
+it('suppresses late events and bounds an unresponsive stop', async () => {
+  vi.useFakeTimers();
+  try {
+    const child = new EventEmitter();
+    const stdout = new EventEmitter();
+    const stdin = Object.assign(new EventEmitter(), { write: vi.fn() });
+    const kill = vi.fn();
+    Object.assign(child, { stdout, stdin, kill });
+    fake.spawn.mockReturnValue(child);
+    const observe = vi.fn<(muted: boolean | undefined) => void>();
+    const watcher = startMacMuteWatcher('/verified/helper', 'speaker', observe);
+    stdout.emit('data', Buffer.from('{"version":1,"sequence":0,"type":"state","muted":null}\n'));
+    expect(observe).toHaveBeenCalledWith(undefined);
+    watcher.stop();
+    stdout.emit('data', Buffer.from('{"version":1,"sequence":1,"type":"state","muted":true}\n'));
+    stdout.emit('end');
+    expect(observe).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(kill).toHaveBeenCalledOnce();
+    child.emit('close');
+    await watcher.closed;
+    child.emit('error', new Error('late'));
+    expect(kill).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('rejects a partial frame at EOF and rejects overlong UIDs before spawn', async () => {

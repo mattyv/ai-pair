@@ -813,3 +813,50 @@ it('finishes and stops a prepared system reservation when its page closes', asyn
   expect(system.control).toHaveBeenCalledWith('stop');
   expect(router.play(1, new Uint8Array(44), 1)).toBeUndefined();
 });
+
+it('stops active native playback and finishes its monitor only when its page closes', async () => {
+  const finished = vi.fn<(id: number) => void>();
+  const driver = { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() };
+  const router = new SpeechOutputRouter({
+    driver,
+    discover: () => Promise.resolve({ supported: true, devices: [{ choice: native, label: 'A', available: true }] }),
+    choice: () => native,
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    monitor: () => Promise.resolve(),
+    monitorFinished: finished,
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  expect(await router.prepare(1)).toBe(true);
+  expect(router.play(1, new Uint8Array(44), 1)).toBe(7);
+  router.pageClosed(8);
+  expect(driver.control).not.toHaveBeenCalled();
+  expect(finished).not.toHaveBeenCalled();
+  router.pageClosed(7);
+  expect(driver.control).toHaveBeenCalledWith('stop');
+  expect(finished).toHaveBeenCalledWith(1);
+});
+
+it.each([native, { kind: 'default' } as const])('ignores a canceled route monitor rejection for $kind', async (choice) => {
+  const pendingMonitor = Promise.withResolvers<void>();
+  const monitor = vi.fn(() => pendingMonitor.promise);
+  const finished = vi.fn<(id: number) => void>();
+  const router = new SpeechOutputRouter({
+    driver: { available: () => true, play: () => true, control: vi.fn<(...args: unknown[]) => void>() },
+    discover: () => Promise.resolve({ supported: true, devices: [{ choice: native, label: 'A', available: true }] }),
+    choice: () => choice,
+    defaultOutput: { play: vi.fn(), control: vi.fn<(...args: unknown[]) => void>(), status: vi.fn<(...args: unknown[]) => void>() },
+    monitor,
+    monitorFinished: finished,
+    currentPage: () => 7,
+    audioEvent: vi.fn<(...args: unknown[]) => void>(),
+  });
+  const preparing = router.prepare(1);
+  await vi.waitFor(() => {
+    expect(monitor).toHaveBeenCalledOnce();
+  });
+  router.cancel(1);
+  pendingMonitor.reject(new Error('stale monitor'));
+  expect(await preparing).toBe(false);
+  expect(finished.mock.calls).toEqual([[1]]);
+});

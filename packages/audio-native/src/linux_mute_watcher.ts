@@ -14,7 +14,6 @@ export function startLinuxMuteWatcher(route: string, observe: (muted: boolean | 
   let stopped = false;
 
   function poll(): void {
-    if (stopped) return;
     try {
       let result: boolean | undefined;
       const subprocess = execFile(

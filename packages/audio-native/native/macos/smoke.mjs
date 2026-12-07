@@ -80,10 +80,16 @@ assert.deepEqual(
 const monitorInput = `${JSON.stringify({ version: 1, sequence: 0, type: "monitor", id: "ai-pair-missing-device-test-00000000" })}\n`
 const monitor = spawnSync(binary, ["--monitor"], { encoding: "utf8", input: monitorInput, timeout: 10_000, maxBuffer: 4096 })
 assert.equal(monitor.status, 0)
-assert.deepEqual(monitor.stdout.trim().split("\n").map((line) => JSON.parse(line)), [
-  { version: 1, sequence: 0, type: "state", muted: null },
-  { version: 1, sequence: 1, type: "retired" },
-])
+assert.deepEqual(
+  monitor.stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line)),
+  [
+    { version: 1, sequence: 0, type: "state", muted: null },
+    { version: 1, sequence: 1, type: "retired" },
+  ],
+)
 
 const monitorStop = spawnSync(binary, ["--monitor"], {
   encoding: "utf8",
@@ -92,18 +98,30 @@ const monitorStop = spawnSync(binary, ["--monitor"], {
   maxBuffer: 4096,
 })
 assert.equal(monitorStop.status, 0)
-assert.deepEqual(monitorStop.stdout.trim().split("\n").map((line) => JSON.parse(line)), [
-  { version: 1, sequence: 0, type: "state", muted: null },
-  { version: 1, sequence: 1, type: "retired" },
-])
+assert.deepEqual(
+  monitorStop.stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line)),
+  [
+    { version: 1, sequence: 0, type: "state", muted: null },
+    { version: 1, sequence: 1, type: "retired" },
+  ],
+)
 
 for (const badInput of ['{"version":true,"sequence":0,"type":"monitor","id":null}\n', '{"version":1', " ".repeat(2_600_001)]) {
   const bad = spawnSync(binary, ["--monitor"], { encoding: "utf8", input: badInput, timeout: 10_000, maxBuffer: 4096 })
   assert.notEqual(bad.status, 0)
-  assert.deepEqual(bad.stdout.trim().split("\n").map((line) => JSON.parse(line)), [
-    { version: 1, sequence: 0, type: "failed" },
-    { version: 1, sequence: 1, type: "retired" },
-  ])
+  assert.deepEqual(
+    bad.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+    [
+      { version: 1, sequence: 0, type: "failed" },
+      { version: 1, sequence: 1, type: "retired" },
+    ],
+  )
 }
 
 // The initial snapshot arrives while stdin remains open, without playing audio.
@@ -126,7 +144,10 @@ const liveClosed = new Promise((resolve, reject) => {
 liveMonitor.stdin.write(`${JSON.stringify({ version: 1, sequence: 0, type: "monitor", id: null })}\n`)
 assert.equal(await liveClosed, 0)
 clearTimeout(liveTimer)
-const liveEvents = liveOutput.trim().split("\n").map((line) => JSON.parse(line))
+const liveEvents = liveOutput
+  .trim()
+  .split("\n")
+  .map((line) => JSON.parse(line))
 assert.equal(liveEvents[0].version, 1)
 assert.equal(liveEvents[0].sequence, 0)
 assert.equal(liveEvents[0].type, "state")

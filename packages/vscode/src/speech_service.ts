@@ -1214,7 +1214,10 @@ export class SpeechService implements NarrationPort {
     } else if (current.phase === 'prepared') {
       this.play(current);
     } else if (current.phase === 'playing' && current.pageId !== undefined) {
+      const part = current.part;
       this.options.output.control(current.id, current.pageId, 'resume');
+      // specs/OutputMuteResume.tla, Continue: callbacks may pause or retire this part.
+      if (this.current !== current || this.paused || current.phase !== 'playing' || current.part !== part) return;
       this.arm(current, current.remaining);
       this.options.output.status(current.id, current.started ? 'speaking' : 'preparing');
       this.lookahead(current);

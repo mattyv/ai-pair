@@ -31,7 +31,13 @@ Last updated: css, 2026-12-07.
 | `packages/audio-native/src/index.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/audio-native/src/linux_backend.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 51.9% B 60.0% F 50.0% | - | - | - | - |
 | `packages/audio-native/src/linux_default.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 19.6% B 100.0% F 0.0% | - | - | - | - |
+| `packages/audio-native/src/linux_mute_watcher.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
+| `packages/audio-native/src/linux_output_mute.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
+| `packages/audio-native/src/macos_mute_watcher.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `packages/audio-native/src/native_adapter.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 39.3% B 80.0% F 33.3% | - | - | - | - |
+| `packages/audio-native/src/output_mute_control.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
+| `packages/audio-native/src/output_mute_factory.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
+| `packages/audio-native/src/output_mute_monitor.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `packages/audio-native/src/ownership.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 41.7% B 100.0% F 20.0% | - | - | - | - |
 | `packages/audio-native/src/playback.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 36.9% B 100.0% F 25.0% | - | - | - | - |
 | `packages/audio-native/src/protocol.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 35.5% B 100.0% F 0.0% | - | - | - | - |
@@ -48,9 +54,16 @@ Last updated: css, 2026-12-07.
 | `packages/audio-native/test/helper_manifest.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-native/test/linux_backend.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-native/test/linux_default.test.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/audio-native/test/linux_mute_watcher.e2e.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/audio-native/test/linux_mute_watcher.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/audio-native/test/linux_output_mute.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/audio-native/test/macos_mute_watcher.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/audio-native/test/multipart_native_adapter.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-native/test/native_adapter.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-native/test/native_adapter.test.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/audio-native/test/output_mute_control.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/audio-native/test/output_mute_factory.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/audio-native/test/output_mute_monitor.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/audio-native/test/ownership.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-native/test/ownership.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/audio-native/test/playback.test.ts` | TypeScript | test | test | test | - | - | test |
@@ -382,6 +395,7 @@ Last updated: css, 2026-12-07.
 | `packages/vscode/test/integration_notification.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_old_extension.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_old_extension_dismissed.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/vscode/test/integration_output_mute.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/integration_panel_paths.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_paths.ts` | TypeScript | test | test | test | test | - | test |
 | `packages/vscode/test/integration_paused_scroll.ts` | TypeScript | test | - | - | - | - | test |
@@ -422,6 +436,7 @@ Last updated: css, 2026-12-07.
 | `packages/vscode/test/panel_update_sender.integration.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/panel_update_sender.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/passage.test.ts` | TypeScript | test | test | test | test | - | test |
+| `packages/vscode/test/pause_on_output_mute_manifest.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/pause_on_scroll_manifest.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/python_diagnostics.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/python_diagnostics.test.ts` | TypeScript | test | test | test | - | - | test |
@@ -516,6 +531,7 @@ Last updated: css, 2026-12-07.
 | `packages/vscode/test/speech_openrouter_usage.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/speech_output_discovery.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/speech_output_preferences.test.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/vscode/test/speech_output_router.e2e.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/speech_output_router.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/speech_pcm.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/speech_pcm.test.ts` | TypeScript | test | test | test | - | - | test |
@@ -731,6 +747,12 @@ Last updated: css, 2026-12-07.
 | `specs/OutputDiscoveryLifecycle.tla` | TLA+ | - | - | 3 of 3 actions | - | - | - |
 | `specs/OutputHandoff.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/OutputHandoff.tla` | TLA+ | - | - | 12 of 12 actions | - | - | - |
+| `specs/OutputMute.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/OutputMute.tla` | TLA+ | - | - | - | - | - | - |
+| `specs/OutputMuteInitial.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/OutputMuteInitial.tla` | TLA+ | - | - | - | - | - | - |
+| `specs/OutputMuteResume.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/OutputMuteResume.tla` | TLA+ | - | - | - | - | - | - |
 | `specs/OutputPreference.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/OutputPreference.tla` | TLA+ | - | - | 8 of 8 actions | - | - | - |
 | `specs/OutputReplacement.cfg` | TLC config | - | - | - | - | - | - |

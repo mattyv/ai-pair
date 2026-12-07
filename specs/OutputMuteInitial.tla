@@ -18,4 +18,4 @@ TypeOK == /\ observed \in BOOLEAN /\ snapshot \in BOOLEAN /\ newer \in BOOLEAN
           /\ muted \in BOOLEAN /\ delivered \in BOOLEAN
 LatestWins == [][newer /\ ~delivered /\ delivered' => muted' = muted]_vars
 Delivery == [](observed => <>delivered)
-===============================================================================
+================================================================================

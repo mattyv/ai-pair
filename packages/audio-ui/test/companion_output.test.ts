@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/unbound-method -- These collaborators are receiver-independent Vitest mocks. */
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { AudioAdapter, AudioEvent, AudioLease, AudioOwner } from '../../audio-native/src';
@@ -44,6 +45,7 @@ function fixture(
     status: vi.fn<import('../../vscode/src/speech_service').SpeechOutput['status']>(),
   });
   return {
+    adapter,
     admit,
     play,
     stop,
@@ -333,4 +335,29 @@ it('finishes only the canceled monitor once and ignores stale cancellation', asy
   output.cancel(7);
   output.cancel(7);
   expect(finished.mock.calls).toEqual([[7]]);
+});
+
+it('retires an admission whose captured route is unavailable', async () => {
+  const { output, adapter, stop } = fixture();
+  vi.mocked(adapter.route).mockReturnValueOnce(undefined);
+  expect(await output.prepare(9)).toBe(false);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(output.play(9, new Uint8Array(44))).toBeUndefined();
+});
+
+it('retires a canceled reservation when its monitor completes late', async () => {
+  const monitored = Promise.withResolvers<void>();
+  const monitor = vi.fn(() => monitored.promise);
+  const finished = vi.fn<(id: number) => void>();
+  const { output, stop } = fixture(undefined, undefined, undefined, monitor, finished);
+  const pending = output.prepare(9);
+  await vi.waitFor(() => {
+    expect(monitor).toHaveBeenCalledOnce();
+  });
+  output.cancel(9);
+  monitored.resolve();
+  expect(await pending).toBe(false);
+  expect(stop).toHaveBeenCalledTimes(2);
+  expect(finished.mock.calls).toEqual([[9]]);
+  expect(output.play(9, new Uint8Array(44))).toBeUndefined();
 });

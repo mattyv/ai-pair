@@ -5,6 +5,8 @@
 -   Pause speech when its selected native Linux or macOS output is muted or
     set to zero volume, and resume automatically on unmute while preserving
     other pauses. Disable with `aiPair.speech.pauseOnOutputMute` (#161).
+-   Keep the speech timeout frozen if playback pauses again during a resume
+    callback, so a paused line cannot time out or report itself as speaking.
 
 ## 0.58.1
 

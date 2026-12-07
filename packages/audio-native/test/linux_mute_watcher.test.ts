@@ -70,3 +70,41 @@ it('retries a failed spawn and cancels the pending retry on stop', async () => {
   await vi.advanceTimersByTimeAsync(1000);
   expect(observe).toHaveBeenCalledTimes(2);
 });
+
+it('does not schedule another poll when observation synchronously stops it', async () => {
+  vi.useFakeTimers();
+  let callback: ((error: Error | null, data: string) => void) | undefined;
+  const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+  fake.execFile.mockImplementation(
+    (file: unknown, args: unknown, options: unknown, result: (error: Error | null, data: string) => void) => {
+      void file;
+      void args;
+      void options;
+      callback = result;
+      return child;
+    },
+  );
+  fake.parse.mockReturnValue(true);
+  const watcher = startLinuxMuteWatcher('speaker', () => {
+    watcher.stop();
+  });
+  callback?.(null, 'dump');
+  child.emit('close');
+  await watcher.closed;
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('does not retry a spawn failure when the observer stops the watcher', async () => {
+  vi.useFakeTimers();
+  fake.execFile.mockImplementation(() => {
+    throw new Error('spawn failed');
+  });
+  let calls = 0;
+  const watcher = startLinuxMuteWatcher('speaker', () => {
+    calls++;
+    if (calls === 2) watcher.stop();
+  });
+  await vi.advanceTimersByTimeAsync(1000);
+  await watcher.closed;
+  expect(vi.getTimerCount()).toBe(0);
+});

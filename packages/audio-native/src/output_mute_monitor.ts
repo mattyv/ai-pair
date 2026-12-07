@@ -120,7 +120,7 @@ export class OutputMuteMonitor {
   private finishInitial(request: Request, muted: boolean | undefined): void {
     if (!request.initial) return;
     request.initial = false;
-    if (request.timer !== undefined) clearTimeout(request.timer);
+    clearTimeout(request.timer);
     request.result.resolve(muted);
   }
 
@@ -128,7 +128,7 @@ export class OutputMuteMonitor {
     if (this.disposed || request.generation !== this.generation) return;
     this.retry = setTimeout(() => {
       this.retry = undefined;
-      if (!this.disposed && request.generation === this.generation) void this.select(route);
+      void this.select(route);
     }, RETRY_MS);
   }
 }

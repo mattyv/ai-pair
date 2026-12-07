@@ -296,3 +296,20 @@ it('tolerates cancellation and resume requests rejected by the adapter', async (
   await settle();
   expect(h.adapter.resume).toHaveBeenCalledOnce();
 });
+
+it('ignores a second retirement completion after canceled playback rejects', async () => {
+  const h = fakeAdapter();
+  const playing = Promise.withResolvers<void>();
+  h.adapter.play.mockReturnValueOnce(playing.promise);
+  const driver = new SystemOutputDriver(h.adapter);
+  expect(await driver.prepare(vi.fn<(...args: unknown[]) => void>())).toBe('output-1');
+  expect(driver.playPrepared(new Uint8Array(44))).toBe(true);
+  driver.control('stop');
+  playing.reject(new Error('canceled while rechecking route'));
+  await settle();
+  expect(h.adapter.stop).toHaveBeenCalledTimes(2);
+  expect(driver.available()).toBe(false);
+  h.stopped.resolve();
+  await settle();
+  expect(driver.available()).toBe(true);
+});
