@@ -73,8 +73,14 @@ function isComputePanel(value: vscode.WebviewViewProvider): value is vscode.Webv
 /** Identifies the panel's nonsecret credential-status delivery method. */
 function isKeyPanel(value: vscode.WebviewViewProvider): value is vscode.WebviewViewProvider & {
   showSpeechKeyStatus(status: boolean | 'unavailable'): void;
+  showOpenRouterKeyStatus(status: boolean | 'unavailable'): void;
 } {
-  return 'showSpeechKeyStatus' in value && typeof value.showSpeechKeyStatus === 'function';
+  return (
+    'showSpeechKeyStatus' in value &&
+    typeof value.showSpeechKeyStatus === 'function' &&
+    'showOpenRouterKeyStatus' in value &&
+    typeof value.showOpenRouterKeyStatus === 'function'
+  );
 }
 
 /** Waits for a host state notification. */
@@ -105,12 +111,14 @@ export async function run(): Promise<void> {
   const firstSubscriptions: vscode.Disposable[] = [];
   let secretRead: Promise<string | undefined> | undefined;
   let secretReads = 0;
+  let rejectOpenRouter = false;
   cached.exports = {
     ...loaded,
     activate: (context: vscode.ExtensionContext): Api => {
       actualContext = context;
       const storage: vscode.SecretStorage = {
         get: (key) => {
+          if (key === 'aiPair.openRouter.apiKey' && rejectOpenRouter) return Promise.reject(new Error('private storage error'));
           if (key !== 'aiPair.elevenLabs.apiKey') return Promise.resolve(undefined);
           secretReads++;
           const current = secretRead;
@@ -141,6 +149,7 @@ export async function run(): Promise<void> {
   const computeStates: SpeechComputeState[] = [];
   let restorePanel: (() => void) | undefined;
   const keyStatuses: Array<boolean | 'unavailable'> = [];
+  const openRouterKeyStatuses: Array<boolean | 'unavailable'> = [];
   Object.defineProperty(hostApi.window, 'registerWebviewViewProvider', {
     ...registrationDescriptor,
     value: (id: string, provider: vscode.WebviewViewProvider, options?: { webviewOptions?: { retainContextWhenHidden?: boolean } }) => {
@@ -155,6 +164,14 @@ export async function run(): Promise<void> {
         });
         if (isKeyPanel(provider)) {
           const show = provider.showSpeechKeyStatus.bind(provider);
+          const showOpenRouter = provider.showOpenRouterKeyStatus.bind(provider);
+          Object.defineProperty(provider, 'showOpenRouterKeyStatus', {
+            configurable: true,
+            value: (status: boolean | 'unavailable') => {
+              openRouterKeyStatuses.push(status);
+              showOpenRouter(status);
+            },
+          });
           Object.defineProperty(provider, 'showSpeechKeyStatus', {
             configurable: true,
             value: (status: boolean | 'unavailable') => {
@@ -166,6 +183,7 @@ export async function run(): Promise<void> {
         restorePanel = () => {
           Reflect.deleteProperty(provider, 'showSpeechComputeState');
           Reflect.deleteProperty(provider, 'showSpeechKeyStatus');
+          Reflect.deleteProperty(provider, 'showOpenRouterKeyStatus');
         };
       }
       return register(id, provider, options);
@@ -211,6 +229,12 @@ export async function run(): Promise<void> {
     currentFailure.reject(new Error('private storage error'));
     await until(() => keyStatuses.includes('unavailable'), 'the unavailable key status');
     assert.ok(!keyStatuses.includes(false));
+    rejectOpenRouter = true;
+    openRouterKeyStatuses.length = 0;
+    first.panelMessage({ type: 'ready' });
+    await until(() => openRouterKeyStatuses.includes('unavailable'), 'the unavailable OpenRouter key status');
+    assert.ok(!openRouterKeyStatuses.includes(false));
+    rejectOpenRouter = false;
     await settings.update('speech.provider', 'kokoro', target);
     await until(() => computeStates.some((state) => state.requestedMode === 'gpu'), 'the restored GPU preference');
     computeStates.length = 0;
