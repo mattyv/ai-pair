@@ -1,7 +1,7 @@
 # AI Pair
 
-With Remote SSH, install AI Pair 0.59.0 on the remote host and AI Pair Local
-Audio 0.59.0 locally. Install and turn on Facepalm on the local machine, then
+With Remote SSH, install AI Pair 0.60.2 on the remote host and AI Pair Local
+Audio 0.60.2 locally. Install and turn on Facepalm on the local machine, then
 run `facepalm-daemon approve ai-pair` there. Pair Settings shows the local
 Facepalm status and opens its local settings. This works with speech disabled,
 cloud speech, or local speech. Camera frames and approval tokens stay local;
@@ -110,6 +110,10 @@ companion on the computer running the VS Code window. Reload the window, run
 For a remote workspace, install AI Pair in the workspace and the companion
 locally. See the [full guide](https://github.com/mattyv/ai-pair#readme) for
 installation, setup, controls, and limitations.
+
+In Pair Settings, **Codex chat (preview)** enables optional text-only chat.
+It requires a supported Codex CLI and an existing sign-in. Pair editing tools
+are unavailable in this mode.
 
 Speech is optional and off by default. Kokoro uses a pinned local model;
 ElevenLabs and OpenRouter use separately saved keys and account credits.

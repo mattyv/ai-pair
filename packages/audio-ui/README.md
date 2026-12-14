@@ -1,7 +1,7 @@
 # AI Pair Local Audio
 
-With Remote SSH, install AI Pair 0.59.0 on the remote host and AI Pair Local
-Audio 0.59.0 locally. Install and turn on Facepalm on the local machine, then
+With Remote SSH, install AI Pair 0.60.2 on the remote host and AI Pair Local
+Audio 0.60.2 locally. Install and turn on Facepalm on the local machine, then
 run `facepalm-daemon approve ai-pair` there. Pair Settings shows the local
 Facepalm status and opens its local settings. This works with speech disabled,
 cloud speech, or local speech. Camera frames and approval tokens stay local;

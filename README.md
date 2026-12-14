@@ -306,8 +306,8 @@ picked; one click tells Facepalm how it actually went, which tunes its later
 reads, and the panel replies "Thanks — Facepalm will learn from this." No
 technical detail, such as the reading's ID, appears anywhere in the panel.
 
-For Remote SSH, install AI Pair 0.57.1 on the remote host and AI Pair Local
-Audio 0.57.1 on your local machine. Install Facepalm only on the local machine,
+For Remote SSH, install AI Pair 0.60.2 on the remote host and AI Pair Local
+Audio 0.60.2 on your local machine. Install Facepalm only on the local machine,
 and run the approval command there. Local Audio carries Facepalm feedback and
 settings over Pair's existing companion connection, including when speech is
 disabled or uses a cloud provider. Camera frames and the approval token stay
