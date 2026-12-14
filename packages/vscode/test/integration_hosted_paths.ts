@@ -72,12 +72,14 @@ export async function run(): Promise<void> {
   const requireEntry = createRequire(entryPath);
   const loaded: unknown = requireEntry(entryPath);
   assert.ok(isEntry(loaded));
+  await loaded.deactivate();
   const cached = requireEntry.cache[requireEntry.resolve(entryPath)];
   assert.ok(cached);
   const originalExports: unknown = cached.exports;
   let context: vscode.ExtensionContext | undefined;
   const firstSubscriptions: vscode.Disposable[] = [];
   const secondSubscriptions: vscode.Disposable[] = [];
+  const mismatchSubscriptions: vscode.Disposable[] = [];
   cached.exports = {
     ...loaded,
     activate(value: vscode.ExtensionContext): Api {
@@ -100,9 +102,9 @@ while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*) if [ "\${AI_PAIR_HOSTED_FIXTURE_MODE:-}" = version ]; then printf '{"id":%s,"result":{"userAgent":"ai-pair/1.0"}}\\n' "$id"; continue; fi; printf '{"id":%s,"result":{"userAgent":"ai-pair/0.174.0"}}\\n' "$id" ;;
     *'"method":"account/read"'*) if [ "\${AI_PAIR_HOSTED_FIXTURE_MODE:-}" = signin ]; then printf '{"id":%s,"result":{"account":null,"requiresOpenaiAuth":true}}\\n' "$id"; continue; fi; printf '{"id":%s,"result":{"account":{},"requiresOpenaiAuth":true}}\\n' "$id" ;;
-    *'"method":"config/read"'*) printf '{"id":%s,"result":{"config":{}}}\\n' "$id" ;;
+    *'"method":"config/read"'*) if [ "\${AI_PAIR_HOSTED_FIXTURE_MODE:-}" = unavailable ]; then printf '{"id":%s,"result":{}}\\n' "$id"; continue; fi; printf '{"id":%s,"result":{"config":{}}}\\n' "$id" ;;
     *'"method":"thread/start"'*) printf '%s\\n' thread/start >> "$AI_PAIR_HOSTED_FIXTURE_LOG"; printf '{"id":%s,"result":{"thread":{"id":"fixture-thread"},"approvalPolicy":"never","approvalsReviewer":"user","sandbox":{"type":"readOnly"}}}\\n' "$id" ;;
-    *'"method":"thread/resume"'*'"threadId":"fixture-thread"'*) printf '%s\\n' thread/resume >> "$AI_PAIR_HOSTED_FIXTURE_LOG"; printf '{"id":%s,"result":{"thread":{"id":"fixture-thread"},"approvalPolicy":"never","approvalsReviewer":"user","sandbox":{"type":"readOnly"}}}\\n' "$id" ;;
+    *'"method":"thread/resume"'*'"threadId":"fixture-thread"'*) if [ "\${AI_PAIR_HOSTED_FIXTURE_MODE:-}" = resume ]; then printf '{"id":%s,"error":{"code":-1,"message":"unavailable"}}\\n' "$id"; continue; fi; printf '%s\\n' thread/resume >> "$AI_PAIR_HOSTED_FIXTURE_LOG"; printf '{"id":%s,"result":{"thread":{"id":"fixture-thread"},"approvalPolicy":"never","approvalsReviewer":"user","sandbox":{"type":"readOnly"}}}\\n' "$id" ;;
     *'"method":"mcpServerStatus/list"'*) if [ "\${AI_PAIR_HOSTED_FIXTURE_MODE:-}" = unsafe ]; then printf '{"id":%s,"result":{"data":[{"name":"unsafe","runtimeStatus":"connected"}]}}\\n' "$id"; continue; fi; printf '{"id":%s,"result":{"data":[]}}\\n' "$id" ;;
     *'"method":"turn/start"'*) printf '%s\\n' turn/start >> "$AI_PAIR_HOSTED_FIXTURE_LOG"; if [ "\${AI_PAIR_HOSTED_FIXTURE_MODE:-}" = unknown ]; then exit 0; fi; printf '{"id":%s,"result":{"turn":{"id":"fixture-turn"}}}\\n' "$id"; printf '%s\\n' '{"method":"item/agentMessage/delta","params":{"threadId":"fixture-thread","turnId":"fixture-turn","itemId":"fixture-item","delta":"Hello from fixture"}}' ;;
     *'"method":"turn/interrupt"'*) printf '%s\\n' turn/interrupt >> "$AI_PAIR_HOSTED_FIXTURE_LOG"; printf '{"id":%s,"result":{}}\\n' "$id"; printf '%s\\n' '{"method":"turn/completed","params":{"threadId":"fixture-thread","turn":{"id":"fixture-turn","status":"interrupted"}}}' ;;
@@ -122,7 +124,7 @@ done
     first.panelMessage({ type: 'hostedStart' });
     assert.equal(first.saved(), undefined);
     assert.equal(fs.existsSync(log), false, 'default-off must not spawn a CLI');
-    await first.controller.start('Existing external session');
+    const externalReport = await first.controller.start('Existing external session');
     const external = first.controller.saved;
     assert.ok(external && external.host === undefined);
     await settings.update('conversation.enabled', true, target);
@@ -132,6 +134,19 @@ done
     first.controller.endSession();
     await first.controller.step([]);
     first.panelMessage({ type: 'hostedStart' });
+    const hostedBefore = first.controller.saved;
+    await assert.rejects(first.controller.start(), /hosted conversation already owns/);
+    assert.throws(() => first.controller.resolveFile('file.ts'), /hosted conversation already owns/);
+    assert.throws(() => {
+      first.controller.startHosted({ ref: undefined, send: async () => {}, stop: async () => {}, close: async () => {} }, '/', 'codex');
+    }, /already active/);
+    assert.throws(() => {
+      first.controller.resumeHosted({ ref: undefined, send: async () => {}, stop: async () => {}, close: async () => {} }, '/', 'codex');
+    }, /No suspended/);
+    first.controller.restore(externalReport);
+    first.controller.takeTurn();
+    first.controller.requestAttention();
+    assert.deepEqual(first.controller.saved, hostedBefore, 'external operations cannot alter hosted state');
     first.panelMessage({ type: 'reply', text: 'First message' });
     await until(
       () => first.history().some((event) => event.type === 'hostedText' && event.text === 'Hello from fixture'),
@@ -156,15 +171,41 @@ done
     await loaded.deactivate();
     dispose(firstSubscriptions);
     assert.equal(context.workspaceState.get<{ host?: { ref?: string } }>('aiPair.session')?.host?.ref, 'fixture-thread');
+    const saved = first.saved();
+    assert.ok(saved !== undefined);
+    const history = context.workspaceState.get('aiPair.history');
+    await context.workspaceState.update('aiPair.session', { ...saved, scene: { ...saved.scene, root: path.join(workspace, 'other') } });
+    await context.workspaceState.update('aiPair.history', [{ type: 'say', text: 'Invalid history sentinel' }, 'invalid']);
+    const mismatch = loaded.activate(scoped(context, mismatchSubscriptions));
+    await mismatch.ready;
+    assert.ok(mismatch.controller.isSuspended);
+    assert.ok(mismatch.history().some((event) => event.type === 'say' && event.text.includes('cannot be resumed in this workspace')));
+    assert.ok(
+      !mismatch.history().some((event) => event.type === 'say' && event.text === 'Invalid history sentinel'),
+      'invalid saved history is discarded',
+    );
+    await loaded.deactivate();
+    dispose(mismatchSubscriptions);
+    await context.workspaceState.update('aiPair.session', saved);
+    await context.workspaceState.update('aiPair.history', history);
     second = loaded.activate(scoped(context, secondSubscriptions));
     await second.ready;
     await until(() => second?.saved()?.host?.ref === 'fixture-thread', 'revived thread');
+    process.env.AI_PAIR_HOSTED_FIXTURE_MODE = 'resume';
+    second.panelMessage({ type: 'reply', text: 'Resume failure' });
+    await until(
+      () =>
+        second?.history().some((event) => event.type === 'say' && event.text.includes('saved conversation could not be resumed')) === true,
+      'resume failure notice',
+    );
+    process.env.AI_PAIR_HOSTED_FIXTURE_MODE = '';
     second.panelMessage({ type: 'reply', text: 'Second message' });
     await until(() => fs.readFileSync(log, 'utf8').includes('thread/resume'), 'same-thread resume');
     await until(() => fs.readFileSync(log, 'utf8').split('turn/start').length >= 3, 'second turn');
     second.panelMessage({ type: 'end' });
     await until(() => second?.controller.saved === undefined, 'explicit end');
     for (const [mode, notice] of [
+      ['unavailable', 'The agent could not be started.'],
       ['version', 'This agent CLI version is unsupported.'],
       ['signin', 'Agent sign-in is required'],
       ['unsafe', 'Agent tool safety checks failed.'],
@@ -211,6 +252,23 @@ done
     await until(() => second?.controller.saved === undefined, 'missing CLI end');
     fs.renameSync(path.join(temp, 'codex.fixture'), path.join(temp, 'codex'));
     process.env.PATH = `${temp}${path.delimiter}${originalPath ?? ''}`;
+    const retirement = Promise.withResolvers<void>();
+    const inertConversation = { ref: 'saved', send: async () => {}, stop: async () => {}, close: () => retirement.promise };
+    second.controller.startHosted(inertConversation, workspace, 'codex');
+    const suspended = second.controller.suspendHosted();
+    second.controller.userMessage('Do not send while suspended');
+    assert.ok(second.history().some((event) => event.type === 'say' && event.text === 'The hosted conversation is suspended.'));
+    retirement.resolve();
+    await suspended;
+    const activeController = second.controller;
+    assert.throws(() => {
+      activeController.resumeHosted({ ...inertConversation, ref: 'wrong' }, workspace, 'codex');
+    }, /reference is unavailable or does not match/);
+    await second.controller.endHosted();
+    const requestsBeforeIdle = fs.readFileSync(log, 'utf8');
+    await second.controller.stopHosted();
+    await second.controller.suspendHosted();
+    assert.equal(fs.readFileSync(log, 'utf8'), requestsBeforeIdle, 'idle stop and suspend do not send CLI requests');
     console.log('hosted thread: default off, stream, interrupt, retire, resume, end');
   } finally {
     cached.exports = originalExports;
@@ -218,6 +276,7 @@ done
       await loaded.deactivate();
     } finally {
       try {
+        dispose(mismatchSubscriptions);
         dispose(second === undefined ? firstSubscriptions : secondSubscriptions);
         await settings.update('conversation.enabled', oldEnabled, target);
       } finally {

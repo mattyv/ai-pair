@@ -68,6 +68,12 @@ export async function run(): Promise<void> {
     };
     throw new Error(`Restart state: ${JSON.stringify(details)}`);
   }
+  const settings = vscode.workspace.getConfiguration('aiPair');
+  await settings.update('conversation.enabled', false, vscode.ConfigurationTarget.Global);
+  await until(() => api.controller.isSuspended, 'saved conversation suspended on disable');
+  await settings.update('conversation.enabled', true, vscode.ConfigurationTarget.Global);
+  await until(() => !api.controller.isSuspended, 'saved conversation resumed on enable');
+  assert.equal(api.controller.saved?.host?.ref, 'restart-thread');
   api.panelMessage({ type: 'reply', text: 'After restart' });
   await until(() => fs.readFileSync(log, 'utf8').includes('thread/resume'), 'same-thread resume in new host');
   const requests = fs.readFileSync(log, 'utf8');

@@ -3,6 +3,12 @@
 
 bats_require_minimum_version 1.5.0
 
+setup_file() {
+  local root
+  root="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
+  (cd "${root}" && npm run build --silent)
+}
+
 setup() {
   ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
   export ROOT

@@ -38,7 +38,11 @@ while IFS= read -r line; do
     *'"method":"thread/start"'*) printf '{"id":%s,"result":{"thread":{"id":"thread"},"approvalPolicy":"never","approvalsReviewer":"user","sandbox":{"type":"readOnly"}}}\\n' "$id" ;;
     *'"method":"mcpServerStatus/list"'*) printf '{"id":%s,"result":{"data":[]}}\\n' "$id" ;;
     *'"method":"turn/start"'*) printf '%s\\n' turn/start >> "$AI_PAIR_ADVERSE_LOG"; printf '{"id":%s,"result":{"turn":{"id":"turn"}}}\\n' "$id"; printf '%s\\n' '{"id":999,"method":"item/commandExecution/requestApproval","params":{}}' ;;
-    *'"id":999'*) printf '%s\\n' refused >> "$AI_PAIR_ADVERSE_LOG" ;;
+    *'"id":999'*)
+      printf '%s\\n' refused >> "$AI_PAIR_ADVERSE_LOG"
+      printf '%s\\n' '{"method":"item/agentMessage/delta","params":{"threadId":"thread","turnId":"turn","itemId":"repeat","delta":"repeat"}}'
+      printf '%s\\n' '{"method":"item/agentMessage/delta","params":{"threadId":"thread","turnId":"turn","itemId":"repeat","delta":" again"}}'
+      printf '%s\\n' '{"method":"item/agentMessage/delta","params":{"threadId":"thread","turnId":"turn","itemId":"last","delta":"last"}}' ;;
     *'"method":"turn/interrupt"'*) printf '{"id":%s,"result":{}}\\n' "$id"; printf '%s\\n' '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"interrupted"}}}' ;;
   esac
 done
@@ -48,12 +52,28 @@ done
   process.env.AI_PAIR_ADVERSE_LOG = log;
   let api: Api | undefined;
   try {
-    await settings.update('conversation.enabled', true, target);
+    await settings.update('conversation.enabled', false, target);
     api = await extension.activate();
     await api.ready;
     api.panelMessage({ type: 'hostedStart' });
+    assert.equal(api.controller.isActive, false, 'disabled hosted start is ignored');
+    await settings.update('conversation.enabled', true, target);
+    api.panelMessage({ type: 'hostedStart' });
+    const started = api.controller.saved;
+    assert.ok(started?.host, 'hosted start creates a session');
+    api.panelMessage({ type: 'hostedStart' });
+    assert.deepEqual(api.controller.saved, started, 'repeated start retains the active session');
     api.panelMessage({ type: 'reply', text: 'First' });
     await until(() => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('refused'), 'server request refusal');
+    await until(
+      () => api?.history().some((event) => event.type === 'hostedText' && event.text === 'last') === true,
+      'streamed item identities',
+    );
+    const streamed = api.history().filter((event) => event.type === 'hostedText');
+    assert.deepEqual(
+      streamed.map((event) => event.text),
+      ['repeat again', 'last'],
+    );
     for (let index = 0; index < 5; index++) {
       api.controller.userEdit('sample.ts', 'before', 'after', [{ offset: 0, deleteLength: 6, text: 'after' }]);
       api.controller.otherEdit('sample.ts', 'before', 'after', [{ offset: 0, deleteLength: 6, text: 'after' }]);

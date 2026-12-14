@@ -111,14 +111,20 @@ export async function run(): Promise<void> {
   const firstSubscriptions: vscode.Disposable[] = [];
   let secretRead: Promise<string | undefined> | undefined;
   let secretReads = 0;
+  let openRouterReads = 0;
+  const secretChanges = new vscode.EventEmitter<vscode.SecretStorageChangeEvent>();
   let rejectOpenRouter = false;
+  let syntheticStorage: vscode.SecretStorage | undefined;
   cached.exports = {
     ...loaded,
     activate: (context: vscode.ExtensionContext): Api => {
       actualContext = context;
       const storage: vscode.SecretStorage = {
         get: (key) => {
-          if (key === 'aiPair.openRouter.apiKey' && rejectOpenRouter) return Promise.reject(new Error('private storage error'));
+          if (key === 'aiPair.openRouter.apiKey') {
+            openRouterReads++;
+            if (rejectOpenRouter) return Promise.reject(new Error('private storage error'));
+          }
           if (key !== 'aiPair.elevenLabs.apiKey') return Promise.resolve(undefined);
           secretReads++;
           const current = secretRead;
@@ -128,10 +134,10 @@ export async function run(): Promise<void> {
         keys: () => Promise.resolve([]),
         store: () => Promise.resolve(),
         delete: () => Promise.resolve(),
-        onDidChange: context.secrets.onDidChange,
+        onDidChange: secretChanges.event,
       };
-      const scoped = scopedContext(context, firstSubscriptions, storage);
-      return loaded.activate(scoped);
+      syntheticStorage = storage;
+      return loaded.activate(scopedContext(context, firstSubscriptions, storage));
     },
   };
   const settings = vscode.workspace.getConfiguration('aiPair');
@@ -257,9 +263,32 @@ export async function run(): Promise<void> {
     disposeAll(firstSubscriptions);
     await loaded.deactivate();
     await actualContext.globalState.update('speechOutput', { kind: 'native', backend: 'pipewire', name: 'missing-test-device' });
-    const scoped = scopedContext(actualContext, secondSubscriptions);
+    assert.ok(syntheticStorage);
+    const scoped = scopedContext(actualContext, secondSubscriptions, syntheticStorage);
     second = loaded.activate(scoped);
+    const beforePending = secretReads;
+    const routerBeforePending = openRouterReads;
+    secretChanges.fire({ key: 'unrelated.synthetic' });
+    secretChanges.fire({ key: 'aiPair.openRouter.apiKey' });
+    secretChanges.fire({ key: 'aiPair.elevenLabs.apiKey' });
+    assert.equal(secretReads, beforePending, 'no synchronous ElevenLabs read');
+    assert.equal(openRouterReads, routerBeforePending, 'no synchronous OpenRouter read');
     await second.ready;
+    await until(
+      () => secretReads > beforePending && openRouterReads > routerBeforePending,
+      'pending secret changes reach the legacy owner',
+    );
+    const settledReads = secretReads + openRouterReads;
+    secretChanges.fire({ key: 'unrelated.synthetic' });
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+    assert.equal(secretReads + openRouterReads, settledReads, 'unrelated secrets do not refresh speech credentials');
+    const elevenBefore = secretReads;
+    const routerBefore = openRouterReads;
+    secretChanges.fire({ key: 'aiPair.openRouter.apiKey' });
+    secretChanges.fire({ key: 'aiPair.elevenLabs.apiKey' });
+    await until(() => secretReads > elevenBefore && openRouterReads > routerBefore, 'settled secret changes refresh both providers');
     await second.previewSpeech();
     assert.equal(second.speechStatus()?.state, 'unavailable');
     assert.equal(second.speechStatus()?.started, false);
@@ -307,6 +336,7 @@ export async function run(): Promise<void> {
     }
     console.log('retired legacy owner releases registrations before a warm replacement');
   } finally {
+    secretChanges.dispose();
     cached.exports = originalExports;
     restorePanel?.();
     Object.defineProperty(hostApi.window, 'registerWebviewViewProvider', registrationDescriptor);
