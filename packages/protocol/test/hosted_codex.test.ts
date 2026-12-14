@@ -11,6 +11,9 @@ import {
 it('validates the supported version and unambiguous effective server names', () => {
   expect(CodexInitializeSchema.safeParse({ userAgent: 'ai-pair/0.174.0 (Linux)' }).success).toBe(true);
   expect(CodexInitializeSchema.safeParse({ userAgent: 'ai-pair/0.175.0 (Linux)' }).success).toBe(true);
+  expect(CodexInitializeSchema.safeParse({ userAgent: 'ai-pair/0.177.4 (Linux)' }).success).toBe(true);
+  expect(CodexInitializeSchema.safeParse({ userAgent: 'ai-pair/0.177.3' }).success).toBe(false);
+  expect(CodexInitializeSchema.safeParse({ userAgent: 'ai-pair/0.177.5' }).success).toBe(false);
   expect(CodexInitializeSchema.safeParse({ userAgent: 'ai-pair/0.174.01' }).success).toBe(false);
   expect(CodexInitializeSchema.safeParse({ userAgent: 'ai-pair/0.175.1' }).success).toBe(false);
   expect(CodexInitializeSchema.safeParse({ userAgent: 'ai-pair/0.176.0' }).success).toBe(false);

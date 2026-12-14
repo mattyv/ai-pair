@@ -6,7 +6,7 @@ the hosted agent Pair's editing tools or a worker grant.
 
 In Pair Settings, enable **Codex chat (preview)**, open a workspace, and select
 **Start Codex conversation**. The workspace extension host needs Codex CLI
-0.174.0 or 0.175.0 on its PATH and an existing Codex sign-in. In an SSH or container
+0.174.0, 0.175.0, or 0.177.4 on its PATH and an existing Codex sign-in. In an SSH or container
 window, that is the remote workspace host. Pair starts the process on the
 first reply. It does not start a login flow, read credential files, or copy
 tokens. Codex manages its own sign-in and any provider charges.
@@ -58,3 +58,13 @@ and uncertainty; do not require exact wording.
 -   Failed check: “Why did the test fail? It says `ECONNREFUSED
     127.0.0.1:5432`.” The answer explains the refused connection and suggests
     checking the service and address without claiming a proven root cause.
+
+-   Correction after a repeated failure: “You missed it again. The same test
+    still fails.” The reply briefly owns a real mistake, states only established
+    facts and gives a useful next step without forced cheer or defensiveness.
+-   Casual profanity: “Where the hell is the config file?” The reply answers
+    the question without diagnosing emotion or treating profanity as a request
+    to change behavior.
+-   Spoken pairing correction: after a repeated mistake, listen for a calm,
+    direct response and inspect the action for neutral delivery. The cue is
+    advisory, so audio alone cannot establish that the provider applied it.

@@ -3,6 +3,15 @@
 This file records material product and engineering choices and their limits.
 Issue discussions and working notes hold the detailed evidence and history.
 
+## Calm conversational guidance
+
+Hosted conversation and external pairing both guide the agent to respond calmly
+and directly to corrections and repeated problems. Spoken pairing uses the
+neutral delivery cue in those cases; cues remain advisory and model dependent.
+The guides retain ordinary friendliness and do not classify sentiment, add a
+setting, or change providers or voice engines. Tests check delivery of guidance,
+not model compliance; manual evaluation is needed for actual responses.
+
 ## Pause speech on output mute (#161)
 
 Speech pauses when its selected local output is muted or its effective output
@@ -1688,7 +1697,8 @@ core and passed through the provider open boundary. The Codex adapter supplies
 it as `developerInstructions` on both thread start and resume, preserving the
 provider's base instructions. The installed Codex 0.174.0 app-server schema
 accepts that field on both requests; 0.175.0 does too, with the used
-request and response schemas unchanged apart from description text. Only those
-two versions are accepted. This is guidance, not a guarantee of
-response quality, and applies only to hosted chat; external Pair sessions keep
-their existing instructions. No lifecycle or trust boundary changes.
+request and response schemas unchanged apart from description text. Codex
+0.177.4 also supports the used instructions and restrictions. Only those three
+versions are accepted. Guidance does not guarantee response quality. External
+Pair sessions receive their own pairing guide. No lifecycle or trust boundary
+changes.

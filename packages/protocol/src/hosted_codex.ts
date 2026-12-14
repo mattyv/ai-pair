@@ -7,7 +7,7 @@ const MAX_STATUS_PAGE_SIZE = 100;
 const MAX_CURSOR_LENGTH = 1024;
 
 /** Validates the app-server handshake response. */
-export const CodexInitializeSchema = z.object({ userAgent: z.string().regex(/^ai-pair\/0\.(?:174|175)\.0(?:\s|$)/) });
+export const CodexInitializeSchema = z.object({ userAgent: z.string().regex(/^ai-pair\/0\.(?:(?:174|175)\.0|177\.4)(?:\s|$)/) });
 
 /** Reads only the names of effective MCP servers from the configuration response. */
 export const CodexConfigSchema = z

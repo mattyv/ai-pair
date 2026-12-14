@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.2
+
+-   Guide hosted and spoken pairing responses to stay calm and direct after
+    corrections and repeated problems.
+-   Accept Codex CLI 0.177.4 for the hosted conversation preview.
+
 ## 0.60.1
 
 -   Make the hosted Codex preview discoverable in Pair Settings.

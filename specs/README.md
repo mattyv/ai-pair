@@ -4954,8 +4954,9 @@ failure, and a successor cannot start until that resume succeeds. It does not
 model provider persistence or an actual reload handshake.
 The hosted conversation guide passes through the provider open request on both
 fresh and resumed sessions; the solitary test `supplies the conversational guide
-on fresh and resumed openings` checks this. Guide wording and response quality
-are outside the lifecycle model.
+on fresh and resumed openings` checks this. The relay guide test checks the shipped external pairing guide and its spoken
+delivery guidance. Guide wording and response quality are outside the lifecycle
+model.
 
 This proposal does not model approvals, message ordering, draft handling,
 provider protocol, or actual process reaping. It is not implementation proof.

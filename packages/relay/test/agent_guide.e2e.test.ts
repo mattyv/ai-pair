@@ -32,3 +32,12 @@ it('delivers teaching guidance grounded in verified shared history and bounded n
   expect(guide).toMatch(/do not require quizzes, exercises, or an answer before continuing/);
   expect(guide).toMatch(/Keep the normal speech\s+limits/);
 });
+
+it('delivers calm correction guidance and neutral spoken delivery', () => {
+  const guide = agentGuide(readFileSync('AGENT_GUIDE.md', 'utf8'));
+  expect(guide).toMatch(/calm and direct/i);
+  expect(guide).toMatch(/correction[\s\S]*mistake/i);
+  expect(guide).toMatch(/casual profanity/i);
+  const narration = guide.split('## Narration')[1]?.split('\n## ')[0];
+  expect(narration).toMatch(/correction[\s\S]*`neutral`/i);
+});

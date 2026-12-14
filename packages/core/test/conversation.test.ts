@@ -796,6 +796,9 @@ it('supplies the conversational guide on fresh and resumed openings', async () =
     };
     const conversation = new Conversation(provider, () => {}, ref);
     await conversation.send('Hello');
-    expect(open.mock.calls[0]?.[0].instructions).toContain('directly');
+    const instructions = open.mock.calls[0]?.[0].instructions;
+    expect(instructions).toMatch(/calm and direct/i);
+    expect(instructions).toMatch(/correction[\s\S]*mistake/i);
+    expect(instructions).toMatch(/casual profanity/i);
   }
 });
