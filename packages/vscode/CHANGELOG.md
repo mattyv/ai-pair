@@ -8,7 +8,7 @@
 
 ## 0.60.1
 
--   Make the hosted Codex preview discoverable in Pair Settings.
+- Make the hosted Codex preview discoverable in Pair Settings.
 
 ## 0.60.0
 

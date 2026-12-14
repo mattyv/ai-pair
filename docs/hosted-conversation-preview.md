@@ -6,10 +6,10 @@ the hosted agent Pair's editing tools or a worker grant.
 
 In Pair Settings, enable **Codex chat (preview)**, open a workspace, and select
 **Start Codex conversation**. The workspace extension host needs Codex CLI
-0.174.0, 0.175.0, or 0.177.4 on its PATH and an existing Codex sign-in. In an SSH or container
-window, that is the remote workspace host. Pair starts the process on the
-first reply. It does not start a login flow, read credential files, or copy
-tokens. Codex manages its own sign-in and any provider charges.
+0.174.0, 0.175.0, or 0.177.4 on its PATH and an existing Codex sign-in. In an
+SSH or container window, that is the remote workspace host. Pair starts the
+process on the first reply. It does not start a login flow, read credential
+files, or copy tokens. Codex manages its own sign-in and any provider charges.
 
 Hosted chat receives a short guide to answer directly, adapt to the requested
 detail and acknowledge uncertainty. It is applied on start and resume. External
@@ -49,20 +49,20 @@ These prompts are a small manual evaluation set, not automated claims about
 model behavior. Review replies for accuracy, directness, useful detail, evidence
 and uncertainty; do not require exact wording.
 
--   Quick question: “How do I see my current Git branch?” The answer gives a
+-   Quick question: "How do I see my current Git branch?" The answer gives a
     suitable command directly.
--   Confused follow-up: “What does that command actually show me?” The answer
+-   Confused follow-up: "What does that command actually show me?" The answer
     explains the branch name in plain language and builds on the prior reply.
--   Architecture: “Should we cache this result?” The answer explains a useful
+-   Architecture: "Should we cache this result?" The answer explains a useful
     tradeoff and a next step without inventing facts about the application.
--   Failed check: “Why did the test fail? It says `ECONNREFUSED
-    127.0.0.1:5432`.” The answer explains the refused connection and suggests
+-   Failed check: "Why did the test fail? It says `ECONNREFUSED
+    127.0.0.1:5432`." The answer explains the refused connection and suggests
     checking the service and address without claiming a proven root cause.
 
--   Correction after a repeated failure: “You missed it again. The same test
-    still fails.” The reply briefly owns a real mistake, states only established
+-   Correction after a repeated failure: "You missed it again. The same test
+    still fails." The reply briefly owns a real mistake, states only established
     facts and gives a useful next step without forced cheer or defensiveness.
--   Casual profanity: “Where the hell is the config file?” The reply answers
+-   Casual profanity: "Where the hell is the config file?" The reply answers
     the question without diagnosing emotion or treating profanity as a request
     to change behavior.
 -   Spoken pairing correction: after a repeated mistake, listen for a calm,

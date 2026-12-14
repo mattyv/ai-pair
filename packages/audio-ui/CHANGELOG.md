@@ -2,7 +2,7 @@
 
 ## 0.60.2
 
--   Released with AI Pair 0.60.2. No change in AI Pair Local Audio.
+- Released with AI Pair 0.60.2. No change in AI Pair Local Audio.
 
 ## 0.60.0
 
