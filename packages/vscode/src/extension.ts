@@ -23,6 +23,10 @@ import {
   type ShortcutLabels,
 } from '@ai-pair/protocol';
 import { playDemo } from './demo';
+import { Conversation } from '../../core/src/conversation';
+import type { HostedEvent, HostedProvider } from '../../core/src/hosted_provider';
+import { createCodexProvider } from './hosted_codex';
+import { spawnCodexProcessTransport } from './hosted_codex_process';
 import { VsCodeEditor } from './editor';
 import { FacepalmClient } from './facepalm_client';
 import { facepalmSettingsWarning, openFacepalmSettings } from './facepalm_settings_launcher';
@@ -73,6 +77,10 @@ declare const AI_PAIR_RELAY_HASH: string;
 
 /** Where a session waits across a reload, in the workspace's storage (#25). */
 const SAVED_SESSION = 'aiPair.session';
+/** Opts into hosted Codex conversations. */
+const HOSTED_ENABLED = 'conversation.enabled';
+/** Bounds the number of provider item identities retained in memory. */
+const HOSTED_ITEM_LIMIT = 400;
 /** Where the session's panel history waits across a reload, next to the session. */
 const SAVED_HISTORY = 'aiPair.history';
 /** Whether Set Up Agent was offered once, in the global state. */
@@ -202,6 +210,10 @@ function showInstallCompanion(): void {
 
 /** Waits for the active legacy speech service to retire during deactivation. */
 let stopSpeech: (() => Promise<void>) | undefined;
+let stopHosted: (() => Promise<void>) | undefined;
+/** Notifies a successor only when the predecessor's hosted process is confirmed retired. */
+const hostedRetirementListeners = new Map<() => Promise<void>, () => void>();
+let hostedActivationGeneration = 0;
 
 /** Waits, during deactivation, for panel settings still being saved (#119). */
 let flushSettings: (() => Promise<void>) | undefined;
@@ -211,14 +223,24 @@ let facepalmClient: FacepalmClient | undefined;
 
 /** Starts the extension: the controller, the editor, the panel, the bridge, and the commands; returns the API the integration test drives. */
 export function activate(context: vscode.ExtensionContext): Api {
+  const hostedGeneration = ++hostedActivationGeneration;
   const previousRetirement = stopSpeech?.() ?? Promise.resolve();
+  const previousHosted = stopHosted;
+  let hostedReady = previousHosted === undefined;
+  const previousHostedRetirement = previousHosted?.();
+  let hostedReadiness = previousHostedRetirement ?? Promise.resolve();
   void warnOldExtension();
-  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
+  const hostedRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const root = hostedRoot ?? os.homedir();
 
   // Activation is a cycle: the editor and the panel call the controller, which drives them through
   // their ports, and the panel and the calibration call each other. The two made later are read only
   // from callbacks that run after activation returns.
   let controller: Controller;
+  let hostedProvider: HostedProvider | undefined;
+  let suspendingHosted = false;
+  const hostedItems = new Map<string, { turn: string; item: string }>();
+  const hostedTurns = new Map<string, string>();
   let calibration: Calibration;
   let speech: SpeechService;
   let speechObservation: SpeechObservation | undefined;
@@ -687,6 +709,14 @@ export function activate(context: vscode.ExtensionContext): Api {
       panel.showTerminalPreference(terminalSettings.get());
     },
   );
+  const hostedEnabled = panelSetting(
+    HOSTED_ENABLED,
+    'Codex chat',
+    () => config().get<unknown>(HOSTED_ENABLED) === true,
+    () => {
+      panel.showHostedEnabled(hostedEnabled.get());
+    },
+  );
   const pauseOnScroll = panelSetting(
     'pauseOnScroll',
     'pause on scroll',
@@ -815,6 +845,69 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   }
   let facepalmSave: PromiseLike<void> = Promise.resolve();
+  /** Retires this window's hosted process without ending its saved session. */
+  function ownHostedStop(): Promise<void> {
+    if (controller.saved?.host !== undefined) suspendingHosted = true;
+    return hostedReadiness.then(async () => {
+      if (controller.saved?.host === undefined) return;
+      await controller.suspendHosted();
+      if (hostedGeneration !== hostedActivationGeneration) return;
+      const session = controller.saved;
+      await context.workspaceState.update(SAVED_SESSION, session);
+      await context.workspaceState.update(SAVED_HISTORY, session === undefined ? undefined : panel.history);
+    });
+  }
+  /** Creates a lazy conversation using the one provider owned by this window. */
+  function makeHosted(ref?: string): Conversation {
+    hostedProvider ??= createCodexProvider({ cwd: root, createTransport: () => spawnCodexProcessTransport(root) });
+    // This callback belongs to each conversation and is fenced by the conversation owner.
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- its lifetime follows this conversation.
+    function publishHosted(event: HostedEvent): void {
+      if (event.type === 'opened') controller.onChange?.();
+      else if (event.type === 'retired') {
+        void (suspendingHosted || shuttingDown ? controller.suspendHosted() : controller.endHosted())
+          .then(() => {
+            if (suspendingHosted) {
+              suspendingHosted = false;
+              // oxlint-disable-next-line eslint/no-use-before-define -- events start only after activation has wired restoration.
+              if (!shuttingDown && config().get(HOSTED_ENABLED) === true) resumeSavedHosted();
+            }
+            const listener = hostedRetirementListeners.get(ownHostedStop);
+            hostedRetirementListeners.delete(ownHostedStop);
+            listener?.();
+          })
+          .catch(() => {});
+      } else if (event.type === 'text') {
+        let turn = hostedTurns.get(event.turnKey);
+        if (turn === undefined) {
+          turn = randomUUID();
+          hostedTurns.set(event.turnKey, turn);
+          if (hostedTurns.size > HOSTED_ITEM_LIMIT) {
+            for (const oldest of hostedTurns.keys()) {
+              hostedTurns.delete(oldest);
+              break;
+            }
+          }
+        }
+        const key = JSON.stringify([event.turnKey, event.itemKey]);
+        let identity = hostedItems.get(key);
+        if (identity === undefined) {
+          identity = { turn, item: randomUUID() };
+          hostedItems.set(key, identity);
+          if (hostedItems.size > HOSTED_ITEM_LIMIT) {
+            for (const oldest of hostedItems.keys()) {
+              hostedItems.delete(oldest);
+              break;
+            }
+          }
+        }
+        panel.post({ type: 'hostedText', ...identity, text: event.text });
+      } else if (event.type === 'notice') panel.post({ type: 'say', text: event.message });
+      else if (event.type === 'closed') panel.post({ type: 'say', text: 'The hosted connection closed.' });
+      else panel.post({ type: 'say', text: `Agent turn ${event.status}.` });
+    }
+    return new Conversation(hostedProvider, publishHosted, ref);
+  }
   panel = new NarrationPanel(
     (file) => editor.resolvePath(file),
     speed,
@@ -827,6 +920,20 @@ export function activate(context: vscode.ExtensionContext): Api {
     context.extensionUri,
     {
       controller: () => controller,
+      hosted: {
+        available: () => hostedRoot !== undefined && hostedReady && config().get(HOSTED_ENABLED) === true && controller.saved === undefined,
+        active: () => controller.saved?.host !== undefined,
+        start: () => {
+          if (hostedRoot === undefined || !hostedReady || config().get(HOSTED_ENABLED) !== true) return;
+          try {
+            controller.startHosted(makeHosted(), hostedRoot, 'codex');
+          } catch {
+            void vscode.window.showWarningMessage('A pairing session is already active.');
+          }
+          panel.showHostedState();
+        },
+        stop: () => controller.stopHosted(),
+      },
       facepalm: {
         snapshot: () =>
           selectedFacepalm?.snapshot() ?? { enabled: facepalmEnabled, status: 'unchecked', available: true, canOpenSettings: false },
@@ -890,6 +997,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         },
       },
       workerVisibility,
+      hostedEnabled,
       workerEnabled: {
         get: () => workerEnabledSetting.get(),
         set: (value) => {
@@ -1319,6 +1427,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     },
     passage(),
   );
+  stopHosted = ownHostedStop;
   const { outside, disposable: outsideWatch } = watchOutside(controller, editor, panel);
   // A session survives a reload in the workspace's storage, suspended until its agent's `start` (#25,
   // specs/Resume.tla, `ReloadWindow`): saved shortly after each change, and once more as the window goes (`Store`).
@@ -1328,6 +1437,49 @@ export function activate(context: vscode.ExtensionContext): Api {
     const history: unknown = context.workspaceState.get(SAVED_HISTORY);
     panel.restoreHistory(isPanelEvents(history) ? history : []);
     controller.revive(saved);
+  }
+  /** Reattaches only the saved provider and workspace once predecessor retirement is confirmed. */
+  function resumeSavedHosted(): void {
+    const session = controller.saved;
+    if (
+      hostedRoot === undefined ||
+      !hostedReady ||
+      session?.host?.provider !== 'codex' ||
+      typeof session.host.ref !== 'string' ||
+      config().get(HOSTED_ENABLED) !== true
+    ) {
+      return;
+    }
+    try {
+      controller.resumeHosted(makeHosted(session.host.ref), hostedRoot, 'codex');
+    } catch {
+      panel.post({ type: 'say', text: 'The saved hosted conversation cannot be resumed in this workspace.' });
+    }
+  }
+  if (saved !== undefined) resumeSavedHosted();
+  if (previousHosted !== undefined && previousHostedRetirement !== undefined) {
+    const previousOwner = previousHosted;
+    let readyDelivered = false;
+    function readyAfterPrevious(): void {
+      if (readyDelivered) return;
+      readyDelivered = true;
+      hostedRetirementListeners.delete(previousOwner);
+      hostedReady = true;
+      hostedReadiness = Promise.resolve();
+      if (hostedGeneration === hostedActivationGeneration && !shuttingDown) {
+        resumeSavedHosted();
+        panel.showHostedState();
+      }
+      if (hostedGeneration !== hostedActivationGeneration || controller.saved?.host === undefined) {
+        const waiting = hostedRetirementListeners.get(ownHostedStop);
+        hostedRetirementListeners.delete(ownHostedStop);
+        waiting?.();
+      }
+    }
+    hostedRetirementListeners.set(previousOwner, readyAfterPrevious);
+    void previousHostedRetirement.then(readyAfterPrevious, () => {
+      void vscode.window.showWarningMessage('A previous hosted process has not retired.');
+    });
   }
   let saving: ReturnType<typeof setTimeout> | undefined;
   function save(): void {
@@ -1446,6 +1598,26 @@ export function activate(context: vscode.ExtensionContext): Api {
       // specs/SettingRoundTrip.tla, Land: a write that landed is now in what VS Code reads.
       for (const [key, setting] of storedSettings) {
         if (e.affectsConfiguration(`aiPair.${key}`)) setting.changed();
+      }
+      if (e.affectsConfiguration(`aiPair.${HOSTED_ENABLED}`)) {
+        panel.showHostedEnabled(hostedEnabled.get());
+        if (config().get(HOSTED_ENABLED) === true) {
+          if (!suspendingHosted) resumeSavedHosted();
+        } else {
+          void ownHostedStop?.().then(
+            () => {
+              suspendingHosted = false;
+              if (config().get(HOSTED_ENABLED) === true && !shuttingDown) {
+                resumeSavedHosted();
+                panel.showHostedState();
+              }
+            },
+            () => {
+              void vscode.window.showWarningMessage('The hosted process has not retired.');
+            },
+          );
+        }
+        panel.showHostedState();
       }
       if (e.affectsConfiguration(`aiPair.${WORKER_ENABLED}`)) {
         const enabled = workerEnabledSetting.get();
@@ -1812,5 +1984,9 @@ export function activate(context: vscode.ExtensionContext): Api {
 export function deactivate(): Promise<void> {
   // specs/SettingRoundTrip.tla, Reload: settings still being saved are given a bounded wait.
   facepalmClient?.retire();
-  return Promise.all([stopSpeech?.() ?? Promise.resolve(), flushSettings?.() ?? Promise.resolve()]).then(() => {});
+  return Promise.all([
+    stopSpeech?.() ?? Promise.resolve(),
+    stopHosted?.() ?? Promise.resolve(),
+    flushSettings?.() ?? Promise.resolve(),
+  ]).then(() => {});
 }

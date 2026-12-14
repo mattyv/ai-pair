@@ -3,6 +3,12 @@
 
 bats_require_minimum_version 1.5.0
 
+setup_file() {
+  local root
+  root="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
+  (cd "${root}" && npm run build --silent)
+}
+
 setup() {
   ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
   export ROOT
@@ -28,6 +34,19 @@ if [[ -n "${AI_PAIR_COMPANION_RESTART:-}" ]]; then
   done
   printf '{"stage":"%s","ok":true}' "${AI_PAIR_COMPANION_RESTART}" >"${AI_PAIR_RESTART_RESULT}"
 fi
+if [[ -n "${AI_PAIR_HOSTED_RESTART_STAGE:-}" ]]; then
+  RECORD="${RECORD}.hosted"
+  ENV_RECORD="${ENV_RECORD}.hosted"
+  for arg in "$@"; do
+    case "${arg}" in
+      --user-data-dir=*)
+        mkdir -p "${arg#*=}/User/workspaceStorage/id"
+        touch "${arg#*=}/User/workspaceStorage/id/state.vscdb"
+        ;;
+    esac
+  done
+  printf '{"stage":"%s","ok":true}' "${AI_PAIR_HOSTED_RESTART_STAGE}" >"${AI_PAIR_RESTART_RESULT}"
+fi
 for arg in "$@"; do
   case "${arg}" in
     --extensionTestsPath=*integration_catalog_paths.js)
@@ -38,6 +57,12 @@ for arg in "$@"; do
       RECORD="${RECORD}.speech.version"; ENV_RECORD="${ENV_RECORD}.speech.version" ;;
     --extensionTestsPath=*integration_workspace_incompatible.js)
       RECORD="${RECORD}.speech.incompatible"; ENV_RECORD="${ENV_RECORD}.speech.incompatible" ;;
+    --extensionTestsPath=*integration_hosted_no_workspace.js)
+      RECORD="${RECORD}.speech.hosted-empty"; ENV_RECORD="${ENV_RECORD}.speech.hosted-empty" ;;
+    --extensionTestsPath=*integration_hosted_paths.js)
+      RECORD="${RECORD}.speech.hosted"; ENV_RECORD="${ENV_RECORD}.speech.hosted" ;;
+    --extensionTestsPath=*integration_hosted_adverse_paths.js)
+      RECORD="${RECORD}.speech.hosted-adverse"; ENV_RECORD="${ENV_RECORD}.speech.hosted-adverse" ;;
     --extensionTestsPath=*integration_no_workspace.js)
       RECORD="${RECORD}.speech.empty"; ENV_RECORD="${ENV_RECORD}.speech.empty" ;;
     --extensionTestsPath=*integration_restricted_runtime.js)
@@ -54,6 +79,9 @@ printf '%s\n' "$@" >"${RECORD}"
 env | grep -E '^(NODE_V8_COVERAGE|ELECTRON_RUN_AS_NODE|AI_PAIR_HOME|HOME|PATH|CODEX_HOME|TMPDIR|AI_PAIR_COMPANION_RESTART|PULSE_SERVER|PIPEWIRE_REMOTE)=' >"${ENV_RECORD}" || true
 if [[ "${FAIL_MAIN:-}" == 1 && -z "${AI_PAIR_COMPANION_RESTART:-}" ]]; then
   exit 7
+fi
+if [[ -n "${AI_PAIR_HOSTED_RESTART_STAGE:-}" ]]; then
+  cp "${RECORD}" "${RECORD}.${AI_PAIR_HOSTED_RESTART_STAGE}"
 fi
 if [[ -n "${AI_PAIR_COMPANION_RESTART:-}" ]]; then
   cp "${RECORD}" "${RECORD}.${AI_PAIR_COMPANION_RESTART}"
@@ -197,4 +225,29 @@ CODE
   test_path="$(sed -n 's/^--extensionTestsPath=//p' "${RECORD}")"
   [[ "${test_path}" == "${EXTENSION_PATH}"/*/integration.js ]] || false
   [[ ! -e "${test_path}" ]] || false
+}
+
+@test "coverage runs the source-mapped hosted composed process fixture" {
+  run --separate-stderr bash "${ROOT}/packages/vscode/scripts/integration.sh" --coverage
+  [[ "${status}" -eq 0 ]] || { printf '%s\n%s\n' "${output}" "${stderr}"; return 1; }
+  [[ "${output}" == *'Hosted composed child and provider boundary cases passed'* ]] || false
+  grep -q 'packages/core/src/conversation.ts' \
+    "${COVERAGE_ROOT}/integration/coverage-summary.json"
+}
+
+@test "coverage does not mix worktree composition with a packaged bundle" {
+  EXTENSION_PATH="${BATS_TEST_TMPDIR}/coverage-package"
+  export EXTENSION_PATH
+  mkdir -p "${EXTENSION_PATH}"
+  run --separate-stderr bash "${ROOT}/packages/vscode/scripts/integration.sh" --coverage
+  [[ "${status}" -eq 0 ]] || { printf '%s\n%s\n' "${output}" "${stderr}"; return 1; }
+  [[ "${output}" != *'Hosted composed child and provider boundary cases passed'* ]] || false
+}
+
+@test "coverage keeps native and composed raw V8 data separate" {
+  run --separate-stderr bash "${ROOT}/packages/vscode/scripts/integration.sh" --coverage
+  [[ "${status}" -eq 0 ]] || false
+  [[ -d "${COVERAGE_ROOT}/integration/v8" ]] || false
+  [[ -d "${COVERAGE_ROOT}/integration/composed-v8" ]] || false
+  [[ -f "${COVERAGE_ROOT}/integration/composed/coverage-summary.json" ]] || false
 }

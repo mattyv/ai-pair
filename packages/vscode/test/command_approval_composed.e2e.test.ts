@@ -16,7 +16,7 @@ it('Revoke: a current companion page clears grants, stale pages cannot revoke, a
   vi.useFakeTimers();
   const { controller, editor, panel: events } = setup();
   await controller.start();
-  const wiring = mock<PanelWiring>();
+  const wiring = mock<PanelWiring>({ hosted: undefined, hostedEnabled: undefined });
   wiring.facepalm = undefined;
   wiring.workerVisibility = { get: () => 'milestones', set: () => {} };
   wiring.workerEnabled = { get: () => true, set: () => {} };
@@ -107,7 +107,7 @@ it('Revoke: a current companion page clears grants, stale pages cannot revoke, a
 
 it('routes commentary through the production workspace session and projects its snapshot', async () => {
   const { controller } = setup();
-  const wiring = mock<PanelWiring>();
+  const wiring = mock<PanelWiring>({ hosted: undefined, hostedEnabled: undefined });
   wiring.facepalm = undefined;
   wiring.workerVisibility = { get: () => 'milestones', set: () => {} };
   wiring.workerEnabled = { get: () => true, set: () => {} };

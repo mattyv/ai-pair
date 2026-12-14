@@ -7,13 +7,13 @@ beforeEach(() => {
   fake.problem.mockReset();
 });
 
-const base = { version: 14, connectionEpoch: 'connection-1', sequence: 1 };
+const base = { version: LOCAL_AUDIO_VERSION, connectionEpoch: 'connection-1', sequence: 1 };
 const owner = { jobId: 'job-1', pageEpoch: 1 };
 
 describe('local audio command frames', () => {
-  it('accepts version 14 and rejects version 13 companion frames', () => {
-    expect(localAudioFrame.safeParse({ ...base, version: 14, type: 'attach' }).success).toBe(true);
-    expect(localAudioFrame.safeParse({ ...base, version: 13, type: 'attach' }).success).toBe(false);
+  it('accepts version 16 and rejects version 15 companion frames', () => {
+    expect(localAudioFrame.safeParse({ ...base, version: 16, type: 'attach' }).success).toBe(true);
+    expect(localAudioFrame.safeParse({ ...base, version: 15, type: 'attach' }).success).toBe(false);
   });
   it('accepts the bounded commands and terminal acknowledgements', () => {
     for (const frame of [
@@ -22,6 +22,7 @@ describe('local audio command frames', () => {
       { ...base, type: 'panelChunk', pageEpoch: 1, messageId: 1, index: 0, count: 1, data: '{}' },
       { ...base, type: 'panelAction', pageEpoch: 1, action: { type: 'reply', text: 'Hello.' } },
       { ...base, type: 'panelAction', pageEpoch: 1, action: { type: 'pauseOnScroll', value: false } },
+      { ...base, type: 'panelAction', pageEpoch: 1, action: { type: 'hostedEnabled', value: true } },
       { ...base, ...owner, type: 'speak', text: 'A short narration.' },
       { ...base, ...owner, type: 'attentionCue' },
       { ...base, ...owner, type: 'pause' },

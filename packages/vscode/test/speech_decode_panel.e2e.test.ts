@@ -51,7 +51,7 @@ function open(panel: NarrationPanel): { send: (value: unknown) => void; close: (
   };
 }
 function harness(): { panel: NarrationPanel; wiring: ReturnType<typeof mockDeep<PanelWiring>> } {
-  const wiring = mockDeep<PanelWiring>();
+  const wiring = mockDeep<PanelWiring>({ hosted: undefined, hostedEnabled: undefined });
   const controller = mock<ReturnType<PanelWiring['controller']>>({
     commandApprovals: { all: false, commands: [], confirmationRequired: true },
   });

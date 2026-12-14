@@ -16,7 +16,7 @@ L, B, R, and F are lines, branches, regions, and functions covered. `-` is a
 file no tool measures; `test` is a test. Which spec covers which source file
 is in [specs/COVERAGE.md](specs/COVERAGE.md).
 
-Last updated: css, 2026-12-07.
+Last updated: css, 2026-12-14.
 
 | File | Type | Unit | Integration | TLC | Swift | Shell | CSS |
 |---|---|---|---|---|---|---|---|
@@ -115,9 +115,11 @@ Last updated: css, 2026-12-07.
 | `packages/core/src/config.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/core/src/constants.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/core/src/controller.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
+| `packages/core/src/conversation.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `packages/core/src/diagnostic_delivery.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/core/src/diff.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 95.5% F 100.0% | - | - | - | - |
 | `packages/core/src/facepalm_cue.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
+| `packages/core/src/hosted_provider.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `packages/core/src/index.ts` | TypeScript | - | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/core/src/lines.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 95.7% F 100.0% | - | - | - | - |
 | `packages/core/src/paths.ts` | TypeScript | - | L 100.0% B 100.0% F 100.0% | - | - | - | - |
@@ -134,11 +136,14 @@ Last updated: css, 2026-12-07.
 | `packages/core/src/typing.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/core/test/bridge.test.ts` | TypeScript | test | test | test | test | test | test |
 | `packages/core/test/controller.test.ts` | TypeScript | test | test | test | test | test | test |
+| `packages/core/test/conversation.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/core/test/diagnostic_delivery.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/core/test/diagnostics_bridge.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/core/test/diff.test.ts` | TypeScript | test | test | test | test | test | test |
 | `packages/core/test/facepalm_cue.test.ts` | TypeScript | test | test | - | - | - | test |
 | `packages/core/test/fake.ts` | TypeScript | test | test | test | test | test | test |
+| `packages/core/test/hosted_bridge.e2e.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/core/test/hosted_provider.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/core/test/lines.test.ts` | TypeScript | test | test | test | test | test | test |
 | `packages/core/test/places.test.ts` | TypeScript | test | test | test | test | test | test |
 | `packages/core/test/player.test.ts` | TypeScript | test | test | test | test | test | test |
@@ -155,6 +160,7 @@ Last updated: css, 2026-12-07.
 | `packages/protocol/src/diagnostics.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/protocol/src/facepalm.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/protocol/src/gpu_diagnostics.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
+| `packages/protocol/src/hosted_codex.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `packages/protocol/src/index.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/protocol/src/keybindings.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/protocol/src/local_audio.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
@@ -173,6 +179,7 @@ Last updated: css, 2026-12-07.
 | `packages/protocol/test/diagnostics.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/protocol/test/facepalm.test.ts` | TypeScript | test | test | - | - | - | test |
 | `packages/protocol/test/gpu_diagnostics.test.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/protocol/test/hosted_codex.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/protocol/test/index.test.ts` | TypeScript | test | test | test | test | test | test |
 | `packages/protocol/test/keybindings.test.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/protocol/test/local_audio.test.ts` | TypeScript | test | test | test | - | - | test |
@@ -222,6 +229,8 @@ Last updated: css, 2026-12-07.
 | `packages/vscode/scripts/icon/Tests/IconDrawingTests/IconDrawingTests.swift` | Swift | - | - | - | L 99.4% R 98.6% F 98.2% | - | - |
 | `packages/vscode/scripts/integration.sh` | Shell | - | - | - | - | L 89.7% (35 of 39) | - |
 | `packages/vscode/scripts/integration_companion.sh` | Shell | - | - | - | - | L 95.6% (43 of 45) | - |
+| `packages/vscode/scripts/integration_coverage.sh` | Shell | - | - | - | - | - | - |
+| `packages/vscode/scripts/integration_hosted_restart.sh` | Shell | - | - | - | - | - | - |
 | `packages/vscode/scripts/integration_speech_faults.sh` | Shell | - | - | - | - | L 96.9% (31 of 32) | - |
 | `packages/vscode/scripts/speech_runtime.mts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `packages/vscode/scripts/vscode_bin.mts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
@@ -236,6 +245,8 @@ Last updated: css, 2026-12-07.
 | `packages/vscode/src/extension.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 95.9% B 92.1% F 94.3% | - | - | - | - |
 | `packages/vscode/src/facepalm_client.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 93.3% B 76.5% F 100.0% | - | - | - | - |
 | `packages/vscode/src/facepalm_settings_launcher.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 16.4% B 100.0% F 0.0% | - | - | - | - |
+| `packages/vscode/src/hosted_codex.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
+| `packages/vscode/src/hosted_codex_process.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `packages/vscode/src/old_extension.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/vscode/src/output.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 100.0% F 100.0% | - | - | - | - |
 | `packages/vscode/src/outside.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | L 100.0% B 95.5% F 100.0% | - | - | - | - |
@@ -368,7 +379,15 @@ Last updated: css, 2026-12-07.
 | `packages/vscode/test/facepalm_settings_process.integration.test.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/fixtures/packaged_mcp_check.mts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/fixtures/tempo_schema_fake.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/vscode/test/hosted_adapter_race_coverage.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/hosted_codex.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/hosted_codex_process.e2e.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/hosted_codex_process.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/hosted_composed_coverage.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/hosted_guide.e2e.test.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/hosted_transport_coverage.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/integration.ts` | TypeScript | test | test | test | test | test | test |
+| `packages/vscode/test/integration_activation_mute.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/integration_attention_paths.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_bad_speech_settings.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_catalog_paths.ts` | TypeScript | test | test | test | - | - | test |
@@ -387,6 +406,10 @@ Last updated: css, 2026-12-07.
 | `packages/vscode/test/integration_gap_paths.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_gpu_process.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_guided_diagnostics.ts` | TypeScript | test | test | test | - | - | test |
+| `packages/vscode/test/integration_hosted_adverse_paths.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/integration_hosted_no_workspace.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/integration_hosted_paths.ts` | TypeScript | test | - | - | - | - | test |
+| `packages/vscode/test/integration_hosted_restart.ts` | TypeScript | test | - | - | - | - | test |
 | `packages/vscode/test/integration_invalid_calibration.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_legacy_speech_paths.ts` | TypeScript | test | test | test | - | - | test |
 | `packages/vscode/test/integration_message_receipt.ts` | TypeScript | test | test | - | - | - | test |
@@ -596,8 +619,11 @@ Last updated: css, 2026-12-07.
 | `scripts/release.test.ts` | TypeScript | test | test | test | test | - | test |
 | `scripts/release.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `scripts/release_docs.e2e.test.ts` | TypeScript | test | test | test | - | - | test |
+| `scripts/select_integration_coverage.ts` | TypeScript | L 100.0% B 100.0% F 100.0% | - | - | - | - | - |
 | `scripts/specs_needed.sh` | Shell | - | - | - | - | L 92.3% (12 of 13) | - |
 | `scripts/stylelint.config.ts` | TypeScript | - | - | - | - | - | - |
+| `scripts/test/select_integration_coverage.e2e.test.ts` | TypeScript | test | - | - | - | - | test |
+| `scripts/test/select_integration_coverage.test.ts` | TypeScript | test | - | - | - | - | test |
 | `specs/ActionValidation.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/ActionValidation.tla` | TLA+ | - | - | 0 of 0 actions | - | - | - |
 | `specs/Actions.cfg` | TLC config | - | - | - | - | - | - |
@@ -642,6 +668,8 @@ Last updated: css, 2026-12-07.
 | `specs/CommandTracking.tla` | TLA+ | - | - | 8 of 8 actions | - | - | - |
 | `specs/Controller.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/Controller.tla` | TLA+ | - | - | 17 of 17 actions | - | - | - |
+| `specs/Conversation.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/Conversation.tla` | TLA+ | - | - | - | - | - | - |
 | `specs/CoreMlCompute.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/CoreMlCompute.tla` | TLA+ | - | - | 5 of 5 actions | - | - | - |
 | `specs/CostReplay.cfg` | TLC config | - | - | - | - | - | - |
@@ -695,6 +723,14 @@ Last updated: css, 2026-12-07.
 | `specs/GpuSetup.tla` | TLA+ | - | - | 8 of 8 actions | - | - | - |
 | `specs/GpuSynthesisProcess.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/GpuSynthesisProcess.tla` | TLA+ | - | - | 12 of 12 actions | - | - | - |
+| `specs/HostedAdmission.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/HostedAdmission.tla` | TLA+ | - | - | - | - | - | - |
+| `specs/HostedInteraction.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/HostedInteraction.tla` | TLA+ | - | - | - | - | - | - |
+| `specs/HostedReportQueue.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/HostedReportQueue.tla` | TLA+ | - | - | - | - | - | - |
+| `specs/HostedResume.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/HostedResume.tla` | TLA+ | - | - | - | - | - | - |
 | `specs/IntegrationFixture.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/IntegrationFixture.tla` | TLA+ | - | - | 4 of 4 actions | - | - | - |
 | `specs/LineEndGuard.cfg` | TLC config | - | - | - | - | - | - |

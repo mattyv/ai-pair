@@ -58,6 +58,23 @@ diagram was inspected in headless Chromium without page errors.
 
 ## Components
 
+### Hosted conversation preview
+
+The workspace extension owns a provider adapter and process transport. Core's
+`Conversation` serializes provider lifecycle and turns; `Controller` keeps
+hosted and external Pair sessions mutually exclusive, including suspended and
+retiring sessions. The panel projects bounded cumulative text snapshots using
+local display keys. The local-audio companion forwards the same controls and
+updates through strict schemas. The hosted path does not admit Pair editing
+tools or worker grants.
+
+The adapter requests a read-only Codex sandbox, disables approvals and checks
+the live MCP server status before each turn. Configured startup processes may
+run before that check. The check is not an operating-system isolation boundary
+and does not prove the absence of all side effects. The hosted preview guide
+describes the threat boundary. The `Hosted conversation preview` view shows
+the corresponding ownership and process boundaries.
+
 ### Background worker preview
 
 The `Worker delegation preview` view shows the experimental owner and worker
@@ -439,9 +456,9 @@ official MCP TypeScript SDK.
 
 ## Out of scope for v1
 
--   **Permission prompts.** When the harness asks for permission, it notifies
-    the programmer itself.
--   **Starting from the editor** (see above).
+-   **Hosted permission prompts.** The preview declines native approval requests.
+-   **Starting other agents from the editor.** The hosted preview supports
+    Codex only.
 -   **Multiple agents** in one window.
 -   **Zed.**
 
@@ -810,7 +827,7 @@ active profile.
 With the UI companion attached, the workspace controller uses
 `RemoteFacepalm` (`packages/vscode/src/remote_facepalm.ts`).
 `CompanionFacepalm` (`packages/audio-ui/src/companion_facepalm.ts`) owns the
-local client and settings launcher. Strict protocol version 14 frames reuse
+local client and settings launcher. Strict protocol version 16 frames reuse
 the existing command channel, attachment epoch, sequence and heartbeat lease.
 Only requests, status and interpreted feedback cross the attachment; socket
 paths, approval tokens and camera frames stay on the UI machine. This route

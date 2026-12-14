@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.60.2
+
+-   Guide hosted and spoken pairing responses to stay calm and direct after
+    corrections and repeated problems.
+-   Accept Codex CLI 0.177.4 for the hosted conversation preview.
+
+## 0.60.1
+
+- Make the hosted Codex preview discoverable in Pair Settings.
+
+## 0.60.0
+
+-   Add an opt-in, text-only hosted Codex conversation preview with separate
+    Stop agent control and lazy resume. See the hosted preview guide for the
+    read-only sandbox, startup configuration boundary, and validation limits.
+-   Guide hosted responses toward clear, direct explanations and grounded
+    troubleshooting, including after resuming a conversation.
+-   Accept Codex CLI 0.174.0 and 0.175.0 for the hosted preview.
+
 ## 0.59.0
 
 -   Pause speech when its selected native Linux or macOS output is muted or

@@ -2,7 +2,7 @@
   "name": "ai-pair",
   "displayName": "AI Pair",
   "description": "Pair program with an AI agent: a second cursor that types at a human pace and narrates what it's doing.",
-  "version": "0.59.0",
+  "version": "0.60.2",
   "publisher": "mattyv",
   "author": {
     "name": "mattyv"
@@ -396,6 +396,12 @@
           "default": "interrupt",
           "description": "Choose whether replies interrupt immediately or wait for the current action to finish. Stop always interrupts immediately.",
           "scope": "application"
+        },
+        "aiPair.conversation.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Enable the experimental hosted Codex conversation in the AI Pair panel."
         },
         "aiPair.worker.enabled": {
           "type": "boolean",

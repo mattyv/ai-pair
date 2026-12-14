@@ -35,6 +35,12 @@ const panelEvent = z.union([
   }),
   z.strictObject({ type: z.literal('say'), text }),
   z.strictObject({
+    type: z.literal('hostedText'),
+    turn: z.string().min(1).max(WORKER_MESSAGE_ID_LIMIT),
+    item: z.string().min(1).max(WORKER_MESSAGE_ID_LIMIT),
+    text: z.string().max(WORKER_TEXT_LIMIT),
+  }),
+  z.strictObject({
     type: z.literal('workerOutput'),
     id: z.int().positive(),
     text: z.string().max(WORKER_TEXT_LIMIT),
@@ -112,6 +118,7 @@ export const localPanelUpdate = z.union([
   z.strictObject({ type: z.literal('chatOrder'), value: z.enum(['newestFirst', 'oldestFirst']) }),
   z.strictObject({ type: z.literal('showTerminals'), value: z.boolean() }),
   z.strictObject({ type: z.literal('pauseOnScroll'), value: z.boolean() }),
+  z.strictObject({ type: z.literal('hostedEnabled'), value: z.boolean() }),
   z.strictObject({ type: z.literal('commandApprovalSound'), value: z.boolean() }),
   z.strictObject({
     type: z.literal('commandApprovals'),
@@ -124,6 +131,8 @@ export const localPanelUpdate = z.union([
   z.strictObject({ type: z.literal('codePlayback'), value: z.enum(['typing', 'lines', 'blocks']) }),
   z.strictObject({ type: z.literal('calibration'), view: calibration }),
   z.strictObject({ type: z.literal('canStart'), value: z.boolean() }),
+  z.strictObject({ type: z.literal('canStartHosted'), value: z.boolean() }),
+  z.strictObject({ type: z.literal('hostedActive'), value: z.boolean() }),
   z.strictObject({ type: z.literal('startEnded') }),
   z.strictObject({ type: z.literal('timings'), tipDelayMs: number, tipWarmMs: number }),
   // The workspace extension's identity and its companion's status, for the settings footer (#115).

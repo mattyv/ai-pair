@@ -74,6 +74,16 @@ restart it so it reloads its MCP configuration. Open a project in VS Code,
 start the agent in that folder, and ask it to pair. See [Connect your
 agent](#connect-your-agent) for supported agents and configuration details.
 
+## Hosted Codex conversation preview
+
+The experimental hosted conversation is off by default. In Pair Settings, enable
+**Codex chat (preview)** to offer **Start Codex conversation** in the idle Pair
+panel. The workspace host needs Codex CLI 0.174.0, 0.175.0, or 0.177.4 on its
+PATH and an existing sign-in. This preview is text-only:
+Pair editing tools and the background worker are unavailable in the hosted
+conversation. See the [hosted conversation preview](docs/hosted-conversation-preview.md)
+for its safety boundary, setup, and unverified cases.
+
 ## Pair with a background worker
 
 Split agents are an experimental option for Codex and Claude Code. The
@@ -296,8 +306,8 @@ picked; one click tells Facepalm how it actually went, which tunes its later
 reads, and the panel replies "Thanks — Facepalm will learn from this." No
 technical detail, such as the reading's ID, appears anywhere in the panel.
 
-For Remote SSH, install AI Pair 0.57.1 on the remote host and AI Pair Local
-Audio 0.57.1 on your local machine. Install Facepalm only on the local machine,
+For Remote SSH, install AI Pair 0.60.2 on the remote host and AI Pair Local
+Audio 0.60.2 on your local machine. Install Facepalm only on the local machine,
 and run the approval command there. Local Audio carries Facepalm feedback and
 settings over Pair's existing companion connection, including when speech is
 disabled or uses a cloud provider. Camera frames and the approval token stay

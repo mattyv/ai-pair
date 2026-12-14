@@ -355,6 +355,15 @@ it.each([{ message: 'Change direction' }, { attach: true }])('retires local spee
   void current.dispose();
 });
 
+it('forwards hosted Codex preference intent to the workspace', () => {
+  const current = session();
+  routing().forward({ type: 'hostedEnabled', value: true }, 7);
+  expect(fake.send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'panelAction', pageEpoch: 7, action: { type: 'hostedEnabled', value: true } }),
+  );
+  void current.dispose();
+});
+
 it('forwards pause-on-scroll intent to the workspace', () => {
   const current = session();
   routing().forward({ type: 'pauseOnScroll', value: false }, 7);

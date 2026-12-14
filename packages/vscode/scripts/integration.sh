@@ -1,10 +1,6 @@
 #!/bin/bash
-#
-# Runs test/integration.ts inside a fresh, isolated VS Code instance. With
-# EXTENSION_PATH set (e.g. to an unpacked .vsix), tests that instead of the
-# dev build. With --coverage, the extension host writes V8 coverage of the
-# bundle, c8 reports it against the sources, in coverage/integration/, and the
-# run fails below the file's minimums in coverage_thresholds.json (#161).
+# Runs an isolated VS Code integration suite. EXTENSION_PATH selects a VSIX.
+# --coverage maps V8 data to sources and checks coverage thresholds (#161).
 set -e
 readonly MAC_CODE='/Applications/Visual Studio Code.app/Contents/MacOS/Code'
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -30,8 +26,9 @@ readonly TMP_FILES
 # The packaged run temporarily puts its test bundle under the extension root,
 # so VS Code attributes the fixture to the same extension API facade.
 TEST_DIR="${TMP}/unused"
+COMPOSED_DIR="${TMP}/unused-composed"
 # Temporary data is removed after success or failure (#176).
-trap 'rm -rf "${TMP}" "${TMP_FILES}" "${TEST_DIR}"' EXIT
+trap 'rm -rf "${TMP}" "${TMP_FILES}" "${TEST_DIR}" "${COMPOSED_DIR}"' EXIT
 mkdir -p "${TMP}/workspace" "${TMP}/agents/codex"
 # Keep discovery files and the launcher out of the real ~/.ai-pair.
 export AI_PAIR_HOME="${TMP}/home"
@@ -51,8 +48,7 @@ fi
 npx esbuild test/integration.ts --bundle --platform=node --format=cjs \
   --target=node22 --external:vscode --outfile="${TEST_BUNDLE}" \
   --log-level=warning
-# VSCODE_ARGS: more flags, like the ones a CI machine needs (--no-sandbox),
-# split on spaces.
+# VSCODE_ARGS supplies additional flags, split on spaces.
 read -r -a CODE_ARGS <<<"${VSCODE_ARGS:-}"
 PLATFORM="$(uname -s)"
 readonly PLATFORM
@@ -60,8 +56,7 @@ if [[ "${PLATFORM}" == Linux ]]; then
   CODE_ARGS+=(--password-store=basic)
 fi
 readonly CODE_ARGS
-# Code must run as Electron, even when launched from a Node terminal (#152).
-unset ELECTRON_RUN_AS_NODE
+unset ELECTRON_RUN_AS_NODE # Code must run as Electron (#152).
 # Set Up Agent writes agents' configurations: Claude Code's, Codex's, and
 # OpenCode's go to the run's folder, by the variables they honor, and only the
 # system's programs are on the PATH, so no agent's CLI is found. HOME stays:
@@ -84,14 +79,9 @@ bash scripts/integration_companion.sh "${ROOT}" "${TMP}" "${TMP_FILES}" \
   "${CODE}" "${EXTENSION_PATH}" "${CODE_ARGS[@]}"
 bash scripts/integration_speech_faults.sh "${ROOT}" "${TMP}" "${TMP_FILES}" \
   "${CODE}" "${EXTENSION_PATH}" "${CODE_ARGS[@]}"
+bash scripts/integration_hosted_restart.sh "${ROOT}" "${TMP}" "${TMP_FILES}" \
+  "${CODE}" "${EXTENSION_PATH}" "${CODE_ARGS[@]}"
 if ((coverage)); then
-  # c8 resolves bundled coverage through the source maps from the root.
-  (
-    cd "${ROOT}" && npx c8 report --temp-directory "${COVERAGE_DIR}/v8" \
-      --reports-dir "${COVERAGE_DIR}" \
-      --reporter text-summary --reporter lcov --reporter json-summary \
-      --include 'packages/vscode/dist/**' \
-      --include 'packages/audio-ui/dist/**' --all=false \
-      && node scripts/coverage_report.ts --integration --check
-  )
+  bash scripts/integration_coverage.sh "${ROOT}" "${COVERAGE_DIR}" \
+    "${COMPOSED_DIR}" "${EXTENSION_PATH}"
 fi

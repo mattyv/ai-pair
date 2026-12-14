@@ -39,6 +39,17 @@ export async function settingRoundTripPaths(api: Api): Promise<void> {
     await settings().update('pauseOnScroll', pauseBefore, global);
   }
 
+  const hostedBefore = settings().inspect('conversation.enabled')?.globalValue;
+  try {
+    api.panelMessage({ type: 'hostedEnabled', value: true });
+    await until(() => settings().get('conversation.enabled') === true, 'Codex chat was not saved');
+    api.panelMessage({ type: 'hostedEnabled', value: false });
+    await until(() => settings().get('conversation.enabled') === false, 'Codex chat was not disabled');
+  } finally {
+    await settings().update('conversation.enabled', hostedBefore, global);
+  }
+
+  const hostedStored = settings().get('conversation.enabled');
   const workerBefore = {
     enabled: settings().get('worker.enabled'),
     codex: settings().get('worker.codexModel'),
@@ -80,6 +91,7 @@ export async function settingRoundTripPaths(api: Api): Promise<void> {
       [{ type: 'chatOrder', value: 'oldestFirst' }, 'chat order'],
       [{ type: 'showTerminals', value: true }, 'show terminals'],
       [{ type: 'pauseOnScroll', value: false }, 'pause on scroll'],
+      [{ type: 'hostedEnabled', value: settings().get('conversation.enabled') !== true }, 'Codex chat'],
       [{ type: 'commandApprovalSound', value: true }, 'command approval sound'],
       [{ type: 'workerEnabled', value: workerBefore.enabled !== true }, 'worker enabled'],
       [{ type: 'workerModel', provider: 'codex', value: 'integration-rollback' }, 'Codex worker model'],
@@ -92,6 +104,7 @@ export async function settingRoundTripPaths(api: Api): Promise<void> {
       await until(() => errors.includes(expected), `no warning for the ${label} setting`);
     }
     assert.equal(settings().get('chatOrder'), 'newestFirst', 'a failed save changed the chat order');
+    assert.equal(settings().get('conversation.enabled'), hostedStored, 'a failed save changed Codex chat');
     assert.equal(settings().get('worker.enabled'), workerBefore.enabled, 'a failed save changed worker admission');
     assert.equal(settings().get('worker.codexModel'), workerBefore.codex, 'a failed save changed the Codex model');
     assert.equal(settings().get('worker.claudeModel'), workerBefore.claude, 'a failed save changed the Claude model');

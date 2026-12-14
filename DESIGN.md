@@ -8,6 +8,21 @@ programmer experiences.
 Status: describes 0.2.0. Numbers marked *tunable* are initial guesses to be
 adjusted by feel.
 
+## Hosted conversation preview
+
+When the preview setting is enabled, the idle panel offers **Start Codex
+conversation**. Replies start or queue provider turns; public response text
+updates in place. **Stop agent** requests a provider interruption separately
+from the existing playback **Interrupt**. A stop request does not establish
+that a turn ended, undo edits, or guarantee that a command already started has
+stopped. Ending the conversation waits for the owned process to retire. If
+retirement is unconfirmed, Pair retains ownership and refuses a successor.
+
+A saved hosted conversation is tied to its provider, workspace and opaque
+reference. After reload, the next reply attempts to resume it. An unavailable
+or mismatched reference fails visibly instead of starting a different thread.
+See [the preview guide](docs/hosted-conversation-preview.md) for its limits.
+
 ## Background worker preview
 
 Enable the preview in VS Code User Settings. The main agent keeps the

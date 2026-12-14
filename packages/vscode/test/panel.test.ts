@@ -98,6 +98,7 @@ vi.mock('vscode', () => {
       tabGroups: { activeTabGroup: { activeTab: undefined as unknown } },
       showTextDocument: vi.fn(() => Promise.resolve()),
       showInformationMessage: vi.fn(() => Promise.resolve()),
+      showWarningMessage: vi.fn(() => Promise.resolve()),
       showErrorMessage: vi.fn(() => Promise.resolve()),
       showQuickPick: vi.fn((items: unknown[]) => Promise.resolve(fakes.pick === undefined ? undefined : items[fakes.pick])),
     },
@@ -167,6 +168,7 @@ interface Harness {
     set: ReturnType<typeof vi.fn<(value: 'interrupt' | 'finishAction') => void>>;
   };
   pauseOnScroll: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
+  hostedEnabled: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   terminalSettings: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   commandApprovalSound: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   showTerminal: ReturnType<typeof vi.fn<(id: number) => boolean>>;
@@ -239,6 +241,7 @@ function harness(
   narrationSession?: PanelWiring['speech']['narrationSession'],
   omitWorkerSettings = false,
   facepalm?: PanelWiring['facepalm'],
+  hosted?: PanelWiring['hosted'],
 ): Harness {
   const traced: string[] = [];
   const speed = { get: vi.fn(() => SPEEDS[1] ?? 0), set: vi.fn<(value: number) => void>() };
@@ -256,6 +259,7 @@ function harness(
     set: vi.fn<(value: 'interrupt' | 'finishAction') => void>(),
   };
   const pauseOnScroll = { get: vi.fn(() => true), set: vi.fn<(value: boolean) => void>() };
+  const hostedEnabled = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
   const terminalSettings = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
   const commandApprovalSound = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
   const showTerminal = vi.fn<(id: number) => boolean>();
@@ -347,6 +351,8 @@ function harness(
       facepalm,
       calibration: () => calibration,
       starter,
+      hosted,
+      hostedEnabled,
       copyDiagnostics,
       requireCommandApproval,
       ...(omitWorkerSettings ? {} : { workerVisibility, workerEnabled, workerModel }),
@@ -381,6 +387,7 @@ function harness(
     navigatorCommentary,
     terminalSettings,
     pauseOnScroll,
+    hostedEnabled,
     commandApprovalSound,
     showTerminal,
     copyDiagnostics,
@@ -976,6 +983,7 @@ describe('receive', () => {
       { type: 'workerActive' },
       { type: 'showTerminals', value: false },
       { type: 'pauseOnScroll', value: true },
+      { type: 'hostedEnabled', value: false },
       { type: 'speed', value: SPEEDS[1] },
       { type: 'readingSpeed', value: SPEEDS[2] },
       { type: 'codePlayback', value: 'typing' },
@@ -1165,6 +1173,22 @@ describe('receive', () => {
       [42, true],
       [42, false],
     ]);
+  });
+
+  it('synchronizes and validates hosted Codex preference intent', () => {
+    const { panel, hostedEnabled } = harness();
+    const view = open(panel);
+    view.send({ type: 'ready' });
+    expect(view.posted).toContainEqual({ type: 'hostedEnabled', value: false });
+    view.send({ type: 'hostedEnabled', value: true });
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    view.send({ type: 'hostedEnabled', value: 'no' } as unknown as FromPanel);
+    expect(hostedEnabled.set.mock.calls).toEqual([[true]]);
+    hostedEnabled.get.mockReturnValue(true);
+    view.send({ type: 'ready' });
+    expect(view.posted).toContainEqual({ type: 'hostedEnabled', value: true });
+    panel.showHostedEnabled(true);
+    expect(view.posted).toContainEqual({ type: 'hostedEnabled', value: true });
   });
 
   it('synchronizes and validates pause-on-scroll intent', () => {
@@ -2405,4 +2429,71 @@ it('shows default worker settings when wiring is absent', () => {
   expect(view.posted).toContainEqual({ type: 'workerModel', provider: 'codex', value: '' });
   expect(view.posted).toContainEqual({ type: 'workerModel', provider: 'claude', value: '' });
   expect(view.posted).toContainEqual({ type: 'workerVisibility', value: 'milestones' });
+});
+
+it('gates hosted controls and sends the current state on ready and transitions', () => {
+  const hosted = { available: vi.fn(() => true), active: vi.fn(() => false), start: vi.fn(), stop: vi.fn().mockResolvedValue(undefined) };
+  const { panel } = harness('agent', undefined, undefined, undefined, undefined, false, undefined, hosted);
+  const view = open(panel);
+  view.send({ type: 'ready' });
+  expect(view.posted).toContainEqual({ type: 'canStartHosted', value: true });
+  expect(view.posted).toContainEqual({ type: 'hostedActive', value: false });
+  view.send({ type: 'hostedStop' });
+  expect(hosted.stop).not.toHaveBeenCalled();
+  view.send({ type: 'hostedStart' });
+  expect(hosted.start).toHaveBeenCalledOnce();
+  hosted.active.mockReturnValue(true);
+  panel.post({ type: 'session', active: true });
+  expect(view.posted).toContainEqual({ type: 'hostedActive', value: true });
+  view.send({ type: 'hostedStart' });
+  expect(hosted.start).toHaveBeenCalledOnce();
+  view.send({ type: 'hostedStop' });
+  expect(hosted.stop).toHaveBeenCalledOnce();
+});
+
+it('forwards hosted controls and state through a companion page', () => {
+  const hosted = { available: vi.fn(() => true), active: vi.fn(() => true), start: vi.fn(), stop: vi.fn().mockResolvedValue(undefined) };
+  const { panel } = harness('agent', undefined, undefined, undefined, undefined, false, undefined, hosted);
+  const send = vi.fn<(message: ToPanel) => void>();
+  panel.attachRemote(1, send);
+  panel.receiveRemote(1, { type: 'ready' });
+  expect(send.mock.calls).toContainEqual([{ type: 'hostedActive', value: true }]);
+  panel.receiveRemote(1, { type: 'hostedStop' });
+  expect(hosted.stop).toHaveBeenCalledOnce();
+  panel.receiveRemote(2, { type: 'hostedStop' });
+  expect(hosted.stop).toHaveBeenCalledOnce();
+});
+
+it('replaces hosted snapshots in history without moving them', () => {
+  const { panel } = harness();
+  panel.post({ type: 'hostedText', turn: '1', item: '1', text: 'A' });
+  panel.post({ type: 'programmer', text: 'Question' });
+  panel.post({ type: 'hostedText', turn: '1', item: '1', text: 'Answer' });
+  expect(panel.history).toEqual([
+    { type: 'hostedText', turn: '1', item: '1', text: 'Answer' },
+    { type: 'programmer', text: 'Question' },
+  ]);
+});
+
+it('keeps hosted snapshots from different sessions separate even when keys repeat', () => {
+  const { panel } = harness();
+  panel.post({ type: 'session', active: true });
+  panel.post({ type: 'hostedText', turn: '1', item: '1', text: 'First' });
+  panel.post({ type: 'session', active: false, reason: 'programmer' });
+  panel.post({ type: 'session', active: true });
+  panel.post({ type: 'hostedText', turn: '1', item: '1', text: 'Second' });
+  expect(panel.history.filter((event) => event.type === 'hostedText')).toHaveLength(2);
+});
+
+it('reports a hosted stop failure', async () => {
+  const hosted = {
+    available: vi.fn(() => true),
+    active: vi.fn(() => true),
+    start: vi.fn(),
+    stop: vi.fn().mockRejectedValue(new Error('private')),
+  };
+  const { panel } = harness('agent', undefined, undefined, undefined, undefined, false, undefined, hosted);
+  open(panel).send({ type: 'hostedStop' });
+  await flush();
+  expect(vi.mocked(vscode.window.showWarningMessage)).toHaveBeenCalledWith('Could not stop the hosted agent.');
 });

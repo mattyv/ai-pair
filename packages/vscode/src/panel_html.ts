@@ -86,6 +86,8 @@ export function panelHtml(cspSource: string, styleUri: string, scriptUri: string
     <details class="settings-section" data-ui="settings-conversation" open>
       <summary>Conversation</summary>
       <div class="settings-section-content">
+      <label class="settings-check"><input type="checkbox" data-ui="hosted-enabled"> Codex chat (preview)</label>
+      <p>Uses your installed Codex and its existing login.</p>
       <label class="settings-field">When I send a reply
         <select data-ui="reply-behavior">
           <option value="interrupt">Interrupt immediately</option>
@@ -359,6 +361,7 @@ export function panelHtml(cspSource: string, styleUri: string, scriptUri: string
         </div>
         <div class="controls">
           <div class="session-controls">
+          <button type="button" data-ui="hosted-stop" class="quiet" hidden>Stop agent</button>
           <button
             type="button"
             data-ui="pause"
@@ -488,6 +491,7 @@ export function panelHtml(cspSource: string, styleUri: string, scriptUri: string
       <div class="idle">
         <div data-ui="idle-title" class="idle-title">No active session</div>
         <div data-ui="idle-summary" class="idle-summary"></div>
+        <button type="button" data-ui="hosted-start" class="primary start" hidden>Start Codex conversation</button>
         <button type="button" data-ui="start" class="primary start" hidden>${ICONS.play}<span>Start a session</span></button>
         <div data-ui="starting" class="starting" role="status" hidden>Starting a session with Claude Code.</div>
         <div data-ui="idle-text" class="idle-text">

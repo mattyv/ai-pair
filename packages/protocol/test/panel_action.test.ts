@@ -36,6 +36,7 @@ describe('cross-host panel actions', () => {
       { type: 'replyBehavior', value: 'finishAction' },
       { type: 'chatOrder', value: 'newestFirst' },
       { type: 'showTerminals', value: true },
+      { type: 'hostedEnabled', value: true },
       { type: 'pauseOnScroll', value: false },
       { type: 'commandApprovalSound', value: true },
       { type: 'revokeCommandApprovals' },
@@ -60,6 +61,7 @@ describe('cross-host panel actions', () => {
       { type: 'navigatorCommentary', value: 'coach', extra: true },
       { type: 'replyBehavior', value: 'invalid' },
       { type: 'replyBehavior', value: 'interrupt', extra: true },
+      { type: 'hostedEnabled', value: 'true' },
       { type: 'commandApprovalSound', value: 'true' },
       { type: 'attention', extra: true },
       { type: 'speechKeySet' },
@@ -88,4 +90,11 @@ it('validates worker settings at the panel boundary', () => {
   expect(localPanelAction.safeParse({ type: 'workerModel', provider: 'codex', value: '' }).success).toBe(true);
   expect(localPanelAction.safeParse({ type: 'workerModel', provider: 'codex', value: 'x'.repeat(257) }).success).toBe(false);
   expect(localPanelAction.safeParse({ type: 'workerEnabled', value: 'false' }).success).toBe(false);
+});
+
+it('forwards only strict hosted start and stop controls', () => {
+  for (const type of ['hostedStart', 'hostedStop']) {
+    expect(localPanelAction.safeParse({ type }).success).toBe(true);
+    expect(localPanelAction.safeParse({ type, extra: true }).success).toBe(false);
+  }
 });

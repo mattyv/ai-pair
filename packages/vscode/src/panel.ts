@@ -88,12 +88,20 @@ export interface PanelWiring {
   calibration: () => Calibration;
   /** Starts a session from the idle view, when an agent that can be started from here is set up (#107). */
   starter: Starter;
+  /** Optional hosted conversation controls, enabled by the workspace owner. */
+  hosted?: {
+    available: () => boolean;
+    active: () => boolean;
+    start: () => void;
+    stop: () => Promise<void>;
+  };
   /** Copies the sanitized diagnostics snapshot on explicit request. */
   copyDiagnostics: () => Promise<void>;
   requireCommandApproval: () => Promise<void>;
   workerEnabled?: { get: () => boolean; set: (value: boolean) => void };
   workerModel?: { get: (provider: WorkerProvider) => string; set: (provider: WorkerProvider, value: string) => void };
   workerVisibility?: { get: () => WorkerVisibility; set: (value: WorkerVisibility) => void };
+  hostedEnabled?: { get: () => boolean; set: (value: boolean) => void };
   speech: {
     sessionCost?: Pick<SessionSpeechCost, 'start' | 'restore' | 'end' | 'view'>;
     narrationSession?: (id: number, ongoing: boolean) => void;
@@ -228,6 +236,14 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
     else void this.view?.webview.postMessage(message);
   }
 
+  /** Projects hosted controls onto the current local or companion page. */
+  showHostedState(): void {
+    const hosted = this.wiring.hosted;
+    if (hosted === undefined) return;
+    this.send({ type: 'canStartHosted', value: hosted.available() });
+    this.send({ type: 'hostedActive', value: hosted.active() });
+  }
+
   /** Sends the Facepalm owner's current snapshot to the page. */
   showFacepalmStatus(value: FacepalmSnapshot): void {
     this.send({ type: 'facepalmStatus', ...value });
@@ -286,6 +302,11 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
   /** Syncs the persisted terminal preference to the page. */
   showTerminalPreference(value: boolean): void {
     this.send({ type: 'showTerminals', value });
+  }
+
+  /** Syncs the hosted conversation preference to the page. */
+  showHostedEnabled(value: boolean): void {
+    this.send({ type: 'hostedEnabled', value });
   }
 
   /** Syncs the pause-on-scroll preference to the page. */
@@ -424,7 +445,18 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
     const existing =
       event.type === 'workerOutput' && event.message !== undefined
         ? this.log.findIndex((prior) => prior.type === 'workerOutput' && prior.id === event.id && prior.message === event.message)
-        : -1;
+        : event.type === 'hostedText'
+          ? this.log.findIndex(
+              (prior, index) =>
+                prior.type === 'hostedText' &&
+                prior.turn === event.turn &&
+                prior.item === event.item &&
+                index >
+                  this.log.findLastIndex(
+                    (entry) => entry.type === 'session' && entry.active && entry.suspended !== true && entry.resumed !== true,
+                  ),
+            )
+          : -1;
     if (existing >= 0) this.log[existing] = event;
     else this.log.push(event);
     if (this.log.length > MAX_LOG) {
@@ -448,6 +480,7 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
         this.wiring.calibration().cancel();
       }
       this.showCommandApprovals();
+      this.showHostedState();
     }
     this.onPost?.();
   }
@@ -963,6 +996,7 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
         this.wiring.facepalm?.openSettings();
         return;
       case 'ready':
+        this.showHostedState();
         if (this.wiring.facepalm !== undefined) this.showFacepalmStatus(this.wiring.facepalm.snapshot());
         this.replyPageReady = true;
         if (this.remote === undefined) this.readyLocal(pageId);
@@ -989,6 +1023,7 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
         this.send(workerId === undefined ? { type: 'workerActive' } : { type: 'workerActive', id: workerId });
         this.showTerminalPreference(this.terminalSettings.get());
         this.showPauseOnScroll(this.pauseOnScroll.get());
+        this.showHostedEnabled(this.wiring.hostedEnabled?.get() === true);
         this.showSpeed(this.speed.get());
         this.showReadingSpeed(this.readingSpeed.get());
         this.showCodePlayback(this.codePlayback.get());
@@ -1032,6 +1067,9 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
         return;
       case 'chatOrder':
         if (message.value === 'newestFirst' || message.value === 'oldestFirst') this.chatOrder.set(message.value);
+        return;
+      case 'hostedEnabled':
+        if (typeof message.value === 'boolean') this.wiring.hostedEnabled?.set(message.value);
         return;
       case 'pauseOnScroll':
         if (typeof message.value === 'boolean') this.pauseOnScroll.set(message.value);
@@ -1104,6 +1142,16 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
       case 'resume':
         // specs/Draft.tla, `ResumeAll`: resume() with no reason ends every pause.
         controller().resume();
+        return;
+      case 'hostedStart':
+        if (this.wiring.hosted?.available() === true && !this.wiring.hosted.active()) this.wiring.hosted.start();
+        return;
+      case 'hostedStop':
+        if (this.wiring.hosted?.active() === true) {
+          void this.wiring.hosted.stop().catch(() => {
+            void vscode.window.showWarningMessage('Could not stop the hosted agent.');
+          });
+        }
         return;
       case 'interrupt':
         if (this.remote === undefined) this.wiring.speech.stop();

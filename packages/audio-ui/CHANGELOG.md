@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.60.2
+
+- Released with AI Pair 0.60.2. No change in AI Pair Local Audio.
+
+## 0.60.0
+
+-   Forward hosted conversation controls and text updates over the updated
+    companion protocol. Install with AI Pair 0.60.0.
+
 ## 0.57.5
 
 - Released with AI Pair 0.57.5. No change in AI Pair Local Audio.

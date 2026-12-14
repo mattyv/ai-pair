@@ -70,6 +70,8 @@ export type FromPanel =
   | { type: 'attention' }
   | { type: 'resume' }
   | { type: 'interrupt' }
+  | { type: 'hostedStart' }
+  | { type: 'hostedStop' }
   | { type: 'turn'; message?: string; attach?: boolean }
   | { type: 'end' }
   | { type: 'open'; file: string; line: number }
@@ -87,6 +89,7 @@ export type FromPanel =
   | { type: 'chatOrder'; value: ChatOrder }
   | { type: 'showTerminals'; value: boolean }
   | { type: 'pauseOnScroll'; value: boolean }
+  | { type: 'hostedEnabled'; value: boolean }
   | { type: 'commandApprovalSound'; value: boolean }
   | { type: 'revokeCommandApprovals' }
   | { type: 'showTerminal'; id: number }
@@ -137,6 +140,7 @@ export type ToPanel =
   | { type: 'workerActive'; id?: number }
   | { type: 'showTerminals'; value: boolean }
   | { type: 'pauseOnScroll'; value: boolean }
+  | { type: 'hostedEnabled'; value: boolean }
   | { type: 'commandApprovalSound'; value: boolean }
   | { type: 'commandApprovals'; all: boolean; count: number; confirmationRequired: boolean }
   | { type: 'speed'; value: number }
@@ -146,6 +150,8 @@ export type ToPanel =
   | { type: 'calibration'; view: CalibrationView }
   /** Whether the idle view offers Start a session: Claude Code is set up, its CLI is here, a folder is open (#107). */
   | { type: 'canStart'; value: boolean }
+  | { type: 'canStartHosted'; value: boolean }
+  | { type: 'hostedActive'; value: boolean }
   /** The agent the Start a session button ran has exited, with or without a session: the note goes (#118). */
   | { type: 'startEnded' }
   /** The page's delays (timings.ts), for a test that cannot wait the shipped ones out. */
