@@ -50,7 +50,8 @@ npx esbuild test/integration.ts --bundle --platform=node --format=cjs \
   --log-level=warning
 # VSCODE_ARGS supplies additional flags, split on spaces.
 read -r -a CODE_ARGS <<<"${VSCODE_ARGS:-}"
-readonly PLATFORM="$(uname -s)"
+PLATFORM="$(uname -s)"
+readonly PLATFORM
 if [[ "${PLATFORM}" == Linux ]]; then
   CODE_ARGS+=(--password-store=basic)
 fi

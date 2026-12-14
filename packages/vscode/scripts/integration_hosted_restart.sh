@@ -1,13 +1,12 @@
 #!/bin/bash
 # Checks hosted persistence in two normal, isolated extension hosts.
 set -euo pipefail
-root="$1" run="$2" short_tmp="$3"
-code="$4" extension="$5"
+root="$1" run="$2" short_tmp="$3" code="$4" extension="$5"
 shift 5
 profile="${run}/hosted-restart"
 trap 'rm -rf "${profile}"' EXIT
 mkdir -p "${profile}/workspace" "${profile}/extensions" "${profile}/bin"
-cat > "${profile}/bin/codex" <<'FAKE'
+cat >"${profile}/bin/codex" <<'FAKE'
 #!/bin/sh
 thread='{"thread":{"id":"restart-thread"},"approvalPolicy":"never",'\
 '"approvalsReviewer":"user","sandbox":{"type":"readOnly"}}'
@@ -42,12 +41,12 @@ chmod 755 "${profile}/bin/codex"
 mkdir -p "${profile}/probe"
 cp "${root}/packages/vscode/test/companion_restart_probe/"* "${profile}/probe/"
 sed 's/AI_PAIR_COMPANION_RESTART/AI_PAIR_HOSTED_RESTART_STAGE/g' \
-  "${profile}/probe/extension.js" > "${profile}/probe/extension.new"
+  "${profile}/probe/extension.js" >"${profile}/probe/extension.new"
 mv "${profile}/probe/extension.new" "${profile}/probe/extension.js"
-(cd "${root}/packages/vscode" && \
-  npx esbuild test/integration_hosted_restart.ts \
-  --bundle --platform=node --format=cjs --target=node22 --external:vscode \
-  --outfile="${profile}/probe/case.cjs" --log-level=warning)
+(cd "${root}/packages/vscode" \
+  && npx esbuild test/integration_hosted_restart.ts \
+    --bundle --platform=node --format=cjs --target=node22 --external:vscode \
+    --outfile="${profile}/probe/case.cjs" --log-level=warning)
 ln -s "${extension}" "${profile}/extensions/mattyv.ai-pair"
 ln -s "${profile}/probe" "${profile}/extensions/proof.companion-restart-probe"
 platform="$(uname -s)"
@@ -77,19 +76,20 @@ for stage in prepare verify; do
     wait "${timer}"
     kill "${pid}" 2>/dev/null || true
   ) &
-  watchdog=$!
-  status=0
+  watchdog=$! status=0
   wait "${pid}" || status=$?
   kill "${watchdog}" 2>/dev/null || true
   wait "${watchdog}" 2>/dev/null || true
   if ((status != 0)) || [[ ! -f "${result}" ]] \
     || ! grep -Eq "\"stage\":\"${stage}\",\"ok\":true" "${result}"; then
     printf 'Hosted restart %s failed (%s)\n' "${stage}" "${status}" >&2
-    if [[ -f "${result}" ]]; then cat "${result}" >&2; printf '\n' >&2; fi
+    if [[ -f "${result}" ]]; then
+      cat "${result}" >&2
+      printf '\n' >&2
+    fi
     exit 1
   fi
-  storage="${profile}/user/User/workspaceStorage"
-  database=''
+  storage="${profile}/user/User/workspaceStorage" database=''
   if [[ -d "${storage}" ]]; then
     database="$(find "${storage}" -name state.vscdb -print -quit)"
   fi
