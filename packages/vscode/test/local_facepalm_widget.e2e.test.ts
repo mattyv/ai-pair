@@ -78,6 +78,8 @@ it('routes the rendered settings button to the local companion after session ret
   connection.attach({ version: LOCAL_AUDIO_VERSION, connectionEpoch: 'attachment', sequence: 1, type: 'attach' });
   const controller = mock<Controller>({ commandApprovals: { all: false, commands: [], confirmationRequired: true } });
   const wiring = mock<PanelWiring>({
+    hosted: undefined,
+    hostedEnabled: undefined,
     calibration: () => mock<Calibration>(),
     workerEnabled: { get: () => false, set: () => {} },
     workerModel: { get: () => '', set: () => {} },

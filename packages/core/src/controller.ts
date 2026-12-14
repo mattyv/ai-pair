@@ -25,6 +25,7 @@ import { DIAGNOSTIC_SNAPSHOT_WARNING } from './constants';
 import { reportDiagnostic } from './diagnostic_delivery';
 import { lineChanges, numberedDiff } from './diff';
 import { facepalmBeatKind } from './facepalm_cue';
+import { HostedDeliveryUnknownError, HostedProviderError } from './hosted_provider';
 import { LineIds, type Sighting } from './lines';
 import { agentPath, displayPath, Player, type Failure, type Scene } from './player';
 import {
@@ -104,6 +105,7 @@ interface CursorAnchor {
 export interface SavedSession {
   sessionId?: string;
   task?: string;
+  host?: { provider?: string; ref?: string };
   scene: Pick<Scene, 'root' | 'turn' | 'cursor' | 'selection' | 'allowAllCommands'> & { allowedCommands: string[] };
   finished: BatchResult[];
   /** The next batch ID, absent in sessions saved by older versions. */
@@ -113,6 +115,31 @@ export interface SavedSession {
   /** The next worker activity ID, absent in sessions saved by older versions. */
   nextWorkerActivityId?: number;
   events: Receipted[];
+}
+
+/** Selects a fixed notice without exposing provider diagnostics. */
+function hostedFailureNotice(error: unknown): string {
+  if (error instanceof HostedDeliveryUnknownError) {
+    return 'The reply may have reached the agent. Its delivery is unknown; it will not be sent again automatically.';
+  }
+  if (error instanceof HostedProviderError) {
+    // oxlint-disable-next-line default-case -- The category is a closed union.
+    switch (error.category) {
+      case 'cli_missing':
+        return 'The agent CLI was not found. Install it on the workspace host and try again.';
+      case 'unavailable':
+        return 'The agent could not be started. Check its CLI on the workspace host.';
+      case 'unsupported_version':
+        return 'This agent CLI version is unsupported. Install a supported version on the workspace host.';
+      case 'resume_unavailable':
+        return 'The saved conversation could not be resumed. End it to start a new conversation.';
+      case 'safety_check_failed':
+        return 'Agent tool safety checks failed. Review the workspace host configuration before trying again.';
+      case 'sign_in_required':
+        return 'Agent sign-in is required on the workspace host. Sign in with the agent CLI, then try again.';
+    }
+  }
+  return 'The hosted reply could not be sent. Its delivery may be unknown.';
 }
 
 /** Returns the receipts of the programmer's messages among `events` (#117). */
@@ -296,6 +323,11 @@ function cancelled(): ToolError {
 /** The session: takes the agent's tool calls, queues its batches, plays them through the editor, and reports what happened. */
 export class Controller {
   private session: Session | undefined = undefined;
+  private hosted = false;
+  private hostedEnding = false;
+  private hostedRef?: string;
+  private hostedProvider?: string;
+  private conversation?: Pick<import('./conversation').Conversation, 'ref' | 'send' | 'stop' | 'close'>;
   /** The session the last report closed, until another starts: a report handed back puts it back. */
   private closed: Session | undefined = undefined;
   private call: Call | undefined = undefined;
@@ -388,6 +420,7 @@ export class Controller {
       // In the editor's spelling, so paths inside it are reported relative to it.
       const at = root === undefined ? undefined : this.editor.resolvePath(root);
       const waiting = this.session;
+      if (this.hosted) throw new ToolError('session_active', 'A hosted conversation already owns this window.');
       if (waiting?.suspended === true) {
         // Its agent is back, from its directory: it carries on where it left off (#25, specs/Resume.tla, `Start`).
         if (waiting.scene.root === at) return this.resumeSession(waiting, rules);
@@ -520,6 +553,14 @@ export class Controller {
     return {
       sessionId: session.sessionId,
       task: session.task,
+      ...(this.hosted
+        ? {
+            host: {
+              provider: this.hostedProvider,
+              ...((this.conversation?.ref ?? this.hostedRef) === undefined ? {} : { ref: this.conversation?.ref ?? this.hostedRef }),
+            },
+          }
+        : {}),
       scene: {
         root,
         turn,
@@ -540,6 +581,9 @@ export class Controller {
   /** Revives, after a reload, the session the window saved, suspended until its agent's `start` (#25). */
   revive(saved: SavedSession): void {
     if (this.session) return;
+    this.hosted = saved.host !== undefined;
+    this.hostedRef = saved.host?.ref;
+    this.hostedProvider = saved.host?.provider;
     // A session saved by 0.6.10 or earlier holds `null` where nothing was set.
     const scene: Scene = {
       ...saved.scene,
@@ -583,10 +627,110 @@ export class Controller {
     this.render();
   }
 
+  /** Opens a hosted session without starting its provider until the first reply. */
+  startHosted(
+    conversation: Pick<import('./conversation').Conversation, 'ref' | 'send' | 'stop' | 'close'>,
+    root: string,
+    provider: string,
+  ): void {
+    if (this.session !== undefined || this.hosted) {
+      throw new ToolError('session_active', 'A pairing session is already active in this window.');
+    }
+    this.endQuiet();
+    this.endGrace();
+    this.hosted = true;
+    this.conversation = conversation;
+    this.hostedRef = conversation.ref;
+    this.hostedProvider = provider;
+    this.open({
+      root: this.editor.resolvePath(root),
+      turn: 'agent',
+      cursor: undefined,
+      selection: undefined,
+      point: undefined,
+      focus: 'cursor',
+      pointFar: false,
+      allowedCommands: new Set(),
+    });
+    this.panel.post({ type: 'session', active: true });
+    this.panel.post({ type: 'attention', state: 'none' });
+    this.render();
+  }
+
+  /** Attaches a lazy-resuming conversation to the suspended hosted session. */
+  resumeHosted(
+    conversation: Pick<import('./conversation').Conversation, 'ref' | 'send' | 'stop' | 'close'>,
+    root: string,
+    provider: string,
+  ): void {
+    if (!this.hosted || this.session?.suspended !== true || this.conversation !== undefined) {
+      throw new ToolError('session_active', 'No suspended hosted conversation is available.');
+    }
+    if (
+      this.hostedProvider !== provider ||
+      this.session.scene.root !== this.editor.resolvePath(root) ||
+      typeof this.hostedRef !== 'string' ||
+      this.hostedRef === '' ||
+      conversation.ref !== this.hostedRef
+    ) {
+      throw new ToolError('invalid_arguments', 'The hosted conversation reference is unavailable or does not match.');
+    }
+    this.conversation = conversation;
+    this.session.suspended = false;
+    this.panel.post({ type: 'session', active: true, resumed: true });
+    this.render();
+  }
+
+  /** Requests a hosted turn stop separately from playback interruption. */
+  async stopHosted(): Promise<void> {
+    if (!this.hosted) return;
+    this.userInterrupt();
+    await this.conversation?.stop();
+  }
+
+  /** Retires the provider while keeping the hosted session for later resume. */
+  async suspendHosted(): Promise<void> {
+    if (!this.hosted) return;
+    // Hosted admission always retains its session until retirement.
+    // oxlint-disable-next-line typescript/no-non-null-assertion
+    const session = this.session!;
+    const conversation = this.conversation;
+    this.hostedRef = conversation?.ref ?? this.hostedRef;
+    session.suspended = true;
+    this.panel.post({ type: 'session', active: true, task: session.task, suspended: true });
+    this.render();
+    await conversation?.close();
+    if (this.hosted && !this.hostedEnding && this.session === session && this.conversation === conversation) {
+      this.hostedRef = conversation?.ref ?? this.hostedRef;
+      this.conversation = undefined;
+      this.onChange?.();
+    }
+  }
+
+  /** Retires the provider before releasing the hosted session. */
+  async endHosted(): Promise<void> {
+    if (!this.hosted) return;
+    this.hostedEnding = true;
+    // Hosted admission always retains its session until retirement.
+    // oxlint-disable-next-line typescript/no-non-null-assertion
+    const session = this.session!;
+    const conversation = this.conversation;
+    await conversation?.close();
+    if (this.session !== session || this.conversation !== conversation || !this.hosted) return;
+    this.close(session);
+    this.conversation = undefined;
+    this.hostedRef = undefined;
+    this.hostedProvider = undefined;
+    this.hosted = false;
+    this.hostedEnding = false;
+    this.panel.post({ type: 'session', active: false, reason: 'programmer' });
+  }
+
   /** Grants a single worker the ability to use the visible editing tools. */
   grantWorker(brief?: string): string {
     const session = this.requireSession();
     if (
+      this.hosted ||
       this.options.workerEnabled?.() !== true ||
       session.ended ||
       session.suspended ||
@@ -808,7 +952,7 @@ export class Controller {
 
   step(actions: Action[], signal?: AbortSignal): Promise<Report> {
     return this.serialize(async () => {
-      const session = this.requireSession();
+      const session = this.requireExternalSession();
       if (actions.length > 0 && (this.workerCapability !== undefined || this.workerBusy || this.workerSpeechPending > 0)) {
         throw new ToolError('invalid_arguments', 'Worker editing holds the session.');
       }
@@ -864,7 +1008,7 @@ export class Controller {
   /** Blocks until there is something to report: `Listen` in specs/Controller.tla and in specs/Navigator.tla. */
   listen(signal?: AbortSignal): Promise<Report> {
     return this.serialize(() => {
-      return this.block('listen', this.requireSession(), {}, signal);
+      return this.block('listen', this.requireExternalSession(), {}, signal);
     }, signal);
   }
 
@@ -873,13 +1017,13 @@ export class Controller {
     this.revokeWorker();
     return this.serialize(() => {
       this.revokeWorker();
-      return this.block('end', this.requireSession(), { summary }, signal);
+      return this.block('end', this.requireExternalSession(), { summary }, signal);
     }, signal);
   }
 
   /** Reads a file. Not serialized like the other tools: `read` "does not block and does not deliver events" (PROTOCOL.md). */
   async read(file: string, fromLine?: number, toLine?: number): Promise<FileContent> {
-    const session = this.requireSession();
+    const session = this.requireExternalSession();
     // `Read` and `GoAbsent` in specs/ListenGrace.tla: a read is a call too, settled at once; it ends the grace (#194).
     if (this.grace !== undefined) {
       this.endGrace();
@@ -933,6 +1077,7 @@ export class Controller {
    * `mayRepeat`: or the cancellation came after the answer, and the agent may have seen it (#67).
    */
   restore(report: Report, mayRepeat = false): void {
+    if (this.hosted) return;
     // `Restore` in specs/Controller.tla and specs/Anchor.tla. Also once the session ended, or the report closed it: the next call takes the report again,
     // and closes the session again (#60).
     const session = this.session ?? this.closed;
@@ -989,6 +1134,23 @@ export class Controller {
   userMessage(text: string, selection?: SharedSelection, defer = false, { resume = false }: { resume?: boolean } = {}): void {
     const session = this.activeSession();
     if (!session) return;
+    if (this.hosted) {
+      if (session.suspended) {
+        this.panel.post({ type: 'say', text: 'The hosted conversation is suspended.' });
+        return;
+      }
+      this.panel.post({ type: 'programmer', text });
+      // An active hosted session always has a conversation; suspension clears it.
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      const conversation = this.conversation!;
+      void conversation.send(text).catch((error: unknown) => {
+        if (this.conversation === conversation && this.hosted) {
+          this.panel.post({ type: 'say', text: hostedFailureNotice(error) });
+        }
+      });
+      if (resume) this.resume(undefined, { reveal: false });
+      return;
+    }
     const attentionGranted = this.attention === 'granted';
     this.releaseAttention();
     // specs/MessageReceipt.tla, Send: the panel shows the message waiting until a report carries it.
@@ -1013,8 +1175,10 @@ export class Controller {
   userInterrupt(): void {
     const session = this.activeSession();
     if (!session) return;
-    this.flushDeferred(session);
-    session.events.push({ kind: 'interrupt' });
+    if (!this.hosted) {
+      this.flushDeferred(session);
+      session.events.push({ kind: 'interrupt' });
+    }
     this.panel.post({ type: 'interrupt' });
     this.interrupt(session);
     this.update();
@@ -1022,6 +1186,7 @@ export class Controller {
 
   /** Records a change the programmer made. `changes` are applied in order, each to the result of the previous. */
   userEdit(file: string, before: string, after: string, changes: Change[]): void {
+    if (this.hosted) return;
     const session = this.activeSession();
     if (!session) return;
     if (session.scene.turn === 'agent') this.flushDeferred(session);
@@ -1058,6 +1223,7 @@ export class Controller {
    * on disk: specs/Reload.tla, `Reload`.
    */
   otherEdit(file: string, before: string, after: string, reported: Change[]): void {
+    if (this.hosted) return;
     const session = this.activeSession();
     if (!session) return;
     // A file reloaded from disk comes as one change spanning lines that didn't change (#65).
@@ -1109,6 +1275,7 @@ export class Controller {
   }
 
   takeTurn(): void {
+    if (this.hosted) return;
     const session = this.activeSession();
     if (!session || session.scene.turn === 'programmer') return;
     session.scene.turn = 'programmer';
@@ -1158,6 +1325,15 @@ export class Controller {
 
   /** Ends the session, the programmer's way, active or suspended: specs/Resume.tla, `EndByProgrammer`. */
   endSession(): void {
+    if (this.hosted) {
+      const conversation = this.conversation;
+      void this.endHosted().catch(() => {
+        if (this.hosted && this.conversation === conversation) {
+          this.panel.post({ type: 'say', text: 'The hosted conversation could not be stopped.' });
+        }
+      });
+      return;
+    }
     const session = this.activeSession();
     if (!session) return;
     if (session.suspended) {
@@ -1182,6 +1358,7 @@ export class Controller {
    * directory, or for the programmer to end it (#25, specs/Resume.tla, `Disconnect`).
    */
   disconnect(): void {
+    if (this.hosted) return;
     const session = this.session;
     this.closed = undefined;
     if (this.call) {
@@ -1212,6 +1389,7 @@ export class Controller {
 
   /** Requests the floor, or cancels a pending request. */
   requestAttention(): void {
+    if (this.hosted) return;
     const session = this.activeSession();
     if (session === undefined) return;
     if (this.attention === 'requested') {
@@ -1415,7 +1593,7 @@ export class Controller {
 
   /** Resolves a path the agent gave against the session's root: for a file the bridge reads itself. */
   resolveFile(file: string): string {
-    return this.resolvePath(this.requireSession(), file);
+    return this.resolvePath(this.requireExternalSession(), file);
   }
 
   /**
@@ -1423,7 +1601,7 @@ export class Controller {
    * calibration, false while one is under way (#109, specs/Calibration.tla).
    */
   calibrate(passage: Passage, arm: (passage: Passage) => boolean): Report {
-    const session = this.requireSession();
+    const session = this.requireExternalSession();
     if (!arm(passage)) throw new ToolError('calibration_busy', 'A calibration is already under way in the Pair panel.');
     return { batches: [], events: [], turn: session.scene.turn, sessionId: session.sessionId };
   }
@@ -1515,7 +1693,7 @@ export class Controller {
     // `GoAbsent` in specs/ListenGrace.tla: once the last open call settles, no call is open until the agent makes the next.
     const settled = () => {
       this.openCalls--;
-      if (this.openCalls === 0 && this.session) this.startQuiet();
+      if (this.openCalls === 0 && this.session && !this.hosted) this.startQuiet();
     };
     void run.then(settled, settled);
     return run;
@@ -1559,6 +1737,12 @@ export class Controller {
     this.trace?.(`report to step: ${describeReport(report)}`);
     this.render();
     return this.withCursor(session, report);
+  }
+
+  /** Refuses calls from the external bridge while a hosted session owns the window. */
+  private requireExternalSession(): Session {
+    if (this.hosted) throw new ToolError('session_active', 'A hosted conversation already owns this window.');
+    return this.requireSession();
   }
 
   private requireSession(): Session {

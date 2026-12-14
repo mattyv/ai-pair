@@ -1641,3 +1641,54 @@ results before submitting the next step. The completion trace precedes an
 asynchronous Facepalm beat and therefore does not establish that stale state has
 cleared. Reading the saved results does not consume a report, so the test still
 checks that the controller clears stale state after the interrupted batch ends.
+
+## Hosted Codex conversation preview (#170)
+
+The Pair Settings dialog exposes the existing opt-in as **Codex chat (preview)**.
+It uses the same persisted setting and stop/resume behavior as VS Code Settings;
+the companion protocol rejects older peers that cannot exchange the control.
+
+A hosted conversation is opt-in and shares the window's single session
+owner with external Pair. Core owns provider lifecycle and queued turns; the
+workspace extension owns the Codex adapter and child process. Stop requests an
+interrupt and does not count as a confirmed turn end. End waits for physical
+retirement; an unconfirmed close retains ownership. The host supplies a
+provider identity to the provider-neutral core; it selects
+Codex for this preview. Hosted admission requires a workspace captured at
+activation, so it cannot silently use the home-directory fallback. The saved
+opaque reference is bound to its provider and workspace, and resume fails closed
+rather than starting a substitute conversation. An uncertain send is never
+replayed. Hosted sessions do not retain external Pair edit or interrupt report
+events because no relay consumes them.
+
+The first slice offers text only: it admits no Pair editing tools, worker
+grants, or native write approvals. The adapter requests the Codex read-only
+sandbox and denies approvals. It disables discovered MCP servers and checks
+live server status before a turn. A configuration change between discovery
+and thread start can nevertheless start a configured MCP process before the
+status check. The sandbox and status gate are not a general isolation boundary
+for trusted local configuration. Pair code neither reads credential files nor
+copies tokens; Codex uses its own sign-in. The worker remains an independent
+path.
+
+Hosted Stop discards replies waiting in its bounded queue and reports the
+discard. It requests interruption of an active turn; only a matching terminal
+event establishes that the turn ended.
+
+Hosted integration coverage selects each hosted source from one independently
+mapped composed fixture. Native extension coverage supplies other sources. The
+selector checks both bundles' embedded source contents against the workspace and
+rejects missing or invalid hosted metrics. This avoids combining incompatible
+branch maps from separate bundles.
+The selector runs as a coverage tool, outside the extension host. Its CLI has a
+separate real-process test; its 100% unit threshold covers the selection logic.
+
+Hosted conversations use an original, concise conversational guide owned by
+core and passed through the provider open boundary. The Codex adapter supplies
+it as `developerInstructions` on both thread start and resume, preserving the
+provider's base instructions. The installed Codex 0.174.0 app-server schema
+accepts that field on both requests; 0.175.0 does too, with the used
+request and response schemas unchanged apart from description text. Only those
+two versions are accepted. This is guidance, not a guarantee of
+response quality, and applies only to hosted chat; external Pair sessions keep
+their existing instructions. No lifecycle or trust boundary changes.

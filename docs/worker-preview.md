@@ -88,3 +88,6 @@ transcript and keeps the responses it already forwarded.
 With a different harness, forward each public response using `worker_output`
 with the worker's grant, before `worker_done`. Pair receives only responses the
 harness forwards. The Worker tab displays that text as plain text.
+
+The separate [hosted conversation preview](hosted-conversation-preview.md) is
+text-only and does not accept background worker grants.

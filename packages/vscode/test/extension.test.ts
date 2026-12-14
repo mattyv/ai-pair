@@ -8,6 +8,29 @@ import { mock } from 'vitest-mock-extended';
 import { createOutputMuteControl } from '../../audio-native/src/output_mute_factory';
 import type { OutputMuteControl } from '../../audio-native/src/output_mute_control';
 vi.mock('../../audio-native/src/output_mute_factory', () => ({ createOutputMuteControl: vi.fn().mockResolvedValue(undefined) }));
+const hostedFake = vi.hoisted(() => ({
+  callbacks: [] as Array<(event: import('../../core/src/hosted_provider').HostedEvent) => void>,
+  transports: [] as Array<() => unknown>,
+}));
+vi.mock('../../core/src/conversation', () => ({
+  Conversation: class {
+    constructor(
+      provider: unknown,
+      callback: (event: import('../../core/src/hosted_provider').HostedEvent) => void,
+      readonly ref?: string,
+    ) {
+      void provider;
+      hostedFake.callbacks.push(callback);
+    }
+  },
+}));
+vi.mock('../src/hosted_codex', () => ({
+  createCodexProvider: vi.fn((options: { createTransport: () => unknown }) => {
+    hostedFake.transports.push(options.createTransport);
+    return {};
+  }),
+}));
+vi.mock('../src/hosted_codex_process', () => ({ spawnCodexProcessTransport: vi.fn() }));
 const tempoPaths = vi.hoisted(() => [] as string[]);
 const facepalmFake = vi.hoisted(() => {
   class Client {
@@ -367,6 +390,11 @@ const fakes = vi.hoisted(() => {
     readonly takeTurn = vi.fn();
     readonly handBack = vi.fn();
     readonly endSession = vi.fn();
+    readonly endHosted = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    readonly suspendHosted = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    readonly startHosted = vi.fn();
+    readonly stopHosted = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    readonly resumeHosted = vi.fn();
     readonly disconnect = vi.fn();
     readonly revive = vi.fn();
 
@@ -431,6 +459,8 @@ const fakes = vi.hoisted(() => {
     onPost?: () => void;
     readonly history = ['history'];
     readonly showSelection = vi.fn();
+    readonly showHostedState = vi.fn();
+    readonly post = vi.fn<(event: import('@ai-pair/core').PanelEvent) => void>();
     readonly showSpeed = vi.fn();
     readonly showReadingSpeed = vi.fn();
     readonly showChatOrder = vi.fn();
@@ -462,6 +492,7 @@ const fakes = vi.hoisted(() => {
     readonly speechPageIsReady = vi.fn(() => true);
     readonly showTerminalPreference = vi.fn();
     readonly showPauseOnScroll = vi.fn();
+    readonly showHostedEnabled = vi.fn();
     readonly showCalibration = vi.fn();
     readonly showTimings = vi.fn();
     readonly receiveFromPage = vi.fn();
@@ -479,10 +510,12 @@ const fakes = vi.hoisted(() => {
       readonly trace: (line: string) => void,
       readonly extensionUri: unknown,
       readonly wiring: {
+        hosted?: PanelWiring['hosted'];
         facepalm: NonNullable<PanelWiring['facepalm']>;
         workerEnabled: { get: () => boolean; set: (value: boolean) => void };
         workerModel: { get: (provider: 'codex' | 'claude') => string; set: (provider: 'codex' | 'claude', value: string) => void };
         workerVisibility: { get: () => 'milestones' | 'everything' | 'off'; set: (value: 'milestones' | 'everything' | 'off') => void };
+        hostedEnabled: { get: () => boolean; set: (value: boolean) => void };
         controller: () => unknown;
         calibration: () => unknown;
         starter: unknown;
@@ -968,6 +1001,333 @@ it('deactivates safely before a service is activated', async () => {
   await expect(deactivate()).resolves.toBeUndefined();
 });
 
+it('opens a hosted session on explicit opt-in and retires it on deactivation', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { panel, controller } = activated();
+  expect(panel.wiring.hosted?.available()).toBe(true);
+  panel.wiring.hosted?.start();
+  expect(controller.startHosted).toHaveBeenCalledOnce();
+  last(hostedFake.transports)();
+  controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  await deactivate();
+  expect(controller.suspendHosted).toHaveBeenCalled();
+});
+
+it('maps provider output to stable panel identities and retries confirmed late retirement', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { panel, controller } = activated();
+  await vi.waitFor(() => {
+    expect(panel.wiring.hosted?.available()).toBe(true);
+  });
+  panel.wiring.hosted?.start();
+  const emit = last(hostedFake.callbacks);
+  emit({ type: 'text', turnKey: 'private-turn', itemKey: 'private-item', text: 'Hello' });
+  emit({ type: 'text', turnKey: 'private-turn', itemKey: 'private-item', text: 'Hello again' });
+  const first = panel.post.mock.calls[0]?.[0];
+  const second = panel.post.mock.calls[1]?.[0];
+  expect(first).toEqual(expect.objectContaining({ type: 'hostedText', text: 'Hello' }));
+  expect(second).toEqual({ ...first, text: 'Hello again' });
+  expect(JSON.stringify(first)).not.toContain('private-turn');
+  emit({ type: 'retired' });
+  await Promise.resolve();
+  expect(controller.endHosted).toHaveBeenCalled();
+});
+
+it('keeps a successor blocked until the prior hosted process reports late retirement', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const first = activated();
+  await Promise.resolve();
+  first.panel.wiring.hosted?.start();
+  const emit = last(hostedFake.callbacks);
+  first.controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  first.controller.suspendHosted.mockRejectedValueOnce(new Error('still running'));
+  const second = activated();
+  await Promise.resolve();
+  expect(second.panel.wiring.hosted?.available()).toBe(false);
+  emit({ type: 'retired' });
+  await vi.waitFor(() => {
+    expect(second.panel.wiring.hosted?.available()).toBe(true);
+  });
+});
+
+it('does not bypass a blocked predecessor through multiple reactivations', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const first = activated();
+  await Promise.resolve();
+  first.panel.wiring.hosted?.start();
+  const emit = last(hostedFake.callbacks);
+  first.controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  first.controller.suspendHosted.mockRejectedValueOnce(new Error('still running'));
+  const second = activated();
+  await Promise.resolve();
+  const third = activated();
+  await Promise.resolve();
+  expect(third.panel.wiring.hosted?.available()).toBe(false);
+  emit({ type: 'retired' });
+  await vi.waitFor(() => {
+    expect(third.panel.wiring.hosted?.available()).toBe(true);
+  });
+  expect(second.panel.wiring.hosted?.available()).toBe(true);
+});
+
+it('reattaches a saved conversation after the feature is switched off and back on', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { controller } = activated();
+  controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  await Promise.resolve();
+  fakes.settings.set('conversation.enabled', false);
+  changed('conversation.enabled');
+  await vi.waitFor(() => {
+    expect(controller.suspendHosted).toHaveBeenCalled();
+  });
+  await Promise.resolve();
+  fakes.settings.set('conversation.enabled', true);
+  changed('conversation.enabled');
+  expect(controller.resumeHosted).toHaveBeenCalled();
+});
+
+it('reports hosted notices, completion, and connection closure without provider identifiers', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { panel, controller } = activated();
+  await vi.waitFor(() => {
+    expect(panel.wiring.hosted?.available()).toBe(true);
+  });
+  panel.wiring.hosted?.start();
+  const emit = last(hostedFake.callbacks);
+  emit({ type: 'opened', ref: 'private-ref' });
+  emit({ type: 'notice', message: 'Provider declined a request.' });
+  emit({ type: 'closed' });
+  emit({ type: 'turnEnded', turnKey: 'private-turn', status: 'failed' });
+  expect(panel.post).toHaveBeenCalledWith({ type: 'say', text: 'Provider declined a request.' });
+  expect(panel.post).toHaveBeenCalledWith({ type: 'say', text: 'The hosted connection closed.' });
+  expect(panel.post).toHaveBeenCalledWith({ type: 'say', text: 'Agent turn failed.' });
+  await panel.wiring.hosted?.stop();
+  expect(controller.stopHosted).toHaveBeenCalledOnce();
+});
+
+it('bounds hosted identity bookkeeping across many public items', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { panel } = activated();
+  await vi.waitFor(() => {
+    expect(panel.wiring.hosted?.available()).toBe(true);
+  });
+  panel.wiring.hosted?.start();
+  const emit = last(hostedFake.callbacks);
+  for (let index = 0; index < 401; index++) emit({ type: 'text', turnKey: `turn-${index}`, itemKey: `item-${index}`, text: 'text' });
+  expect(panel.post).toHaveBeenCalledTimes(401);
+});
+
+it('resumes after an off-on change made while suspension is still pending', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { controller } = activated();
+  controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  const closing = Promise.withResolvers<void>();
+  controller.suspendHosted.mockReturnValueOnce(closing.promise);
+  await Promise.resolve();
+  fakes.settings.set('conversation.enabled', false);
+  changed('conversation.enabled');
+  await vi.waitFor(() => {
+    expect(controller.suspendHosted).toHaveBeenCalled();
+  });
+  fakes.settings.set('conversation.enabled', true);
+  changed('conversation.enabled');
+  expect(controller.resumeHosted).not.toHaveBeenCalled();
+  closing.resolve();
+  await vi.waitFor(() => {
+    expect(controller.resumeHosted).toHaveBeenCalledOnce();
+  });
+});
+
+it('reports unavailable resume and admission failures without raw errors', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { panel, controller } = activated();
+  await vi.waitFor(() => {
+    expect(panel.wiring.hosted?.available()).toBe(true);
+  });
+  controller.startHosted.mockImplementationOnce(() => {
+    throw new Error('secret');
+  });
+  panel.wiring.hosted?.start();
+  controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  controller.resumeHosted.mockImplementationOnce(() => {
+    throw new Error('secret');
+  });
+  changed('conversation.enabled');
+  expect(panel.post).toHaveBeenCalledWith({ type: 'say', text: 'The saved hosted conversation cannot be resumed in this workspace.' });
+  expect(panel.wiring.hosted?.active()).toBe(true);
+});
+
+it('reports a failed setting suspension without raw errors', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { controller } = activated();
+  controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  controller.suspendHosted.mockRejectedValueOnce(new Error('secret'));
+  await Promise.resolve();
+  fakes.settings.set('conversation.enabled', false);
+  changed('conversation.enabled');
+  await vi.waitFor(() => {
+    expect(controller.suspendHosted).toHaveBeenCalled();
+  });
+});
+
+it('reattaches after a late physical close following a failed suspension', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { panel, controller } = activated();
+  await vi.waitFor(() => {
+    expect(panel.wiring.hosted?.available()).toBe(true);
+  });
+  panel.wiring.hosted?.start();
+  const emit = last(hostedFake.callbacks);
+  controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  controller.suspendHosted.mockRejectedValueOnce(new Error('pending'));
+  fakes.settings.set('conversation.enabled', false);
+  changed('conversation.enabled');
+  await vi.waitFor(() => {
+    expect(controller.suspendHosted).toHaveBeenCalled();
+  });
+  fakes.settings.set('conversation.enabled', true);
+  changed('conversation.enabled');
+  expect(controller.resumeHosted).not.toHaveBeenCalled();
+  emit({ type: 'retired' });
+  await vi.waitFor(() => {
+    expect(controller.resumeHosted).toHaveBeenCalledOnce();
+  });
+});
+
+it('contains an error when a confirmed retirement cannot finish ending', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { panel, controller } = activated();
+  await vi.waitFor(() => {
+    expect(panel.wiring.hosted?.available()).toBe(true);
+  });
+  panel.wiring.hosted?.start();
+  controller.endHosted.mockRejectedValueOnce(new Error('failed'));
+  last(hostedFake.callbacks)({ type: 'retired' });
+  await vi.waitFor(() => {
+    expect(controller.endHosted).toHaveBeenCalled();
+  });
+});
+
+it('clears persisted history if an explicit End wins while shutdown is suspending', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { controller, context: testContext } = activated();
+  controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  controller.suspendHosted.mockImplementationOnce(() => {
+    controller.saved = undefined;
+    return Promise.resolve();
+  });
+  await deactivate();
+  expect(testContext.workspaceState.get('aiPair.history')).toBeUndefined();
+});
+
+it('does not resume a retired hosted session after shutdown begins', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  const { panel, controller } = activated();
+  await vi.waitFor(() => {
+    expect(panel.wiring.hosted?.available()).toBe(true);
+  });
+  panel.wiring.hosted?.start();
+  const emit = last(hostedFake.callbacks);
+  controller.saved = {
+    scene: { root: '/project', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  await deactivate();
+  emit({ type: 'retired' });
+  await vi.waitFor(() => {
+    expect(controller.suspendHosted).toHaveBeenCalledTimes(2);
+  });
+  expect(controller.resumeHosted).not.toHaveBeenCalled();
+});
+
+it('WorkspaceRequired: does not offer or start hosted chat without a workspace folder', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  fakes.folders = [];
+  const { panel, controller } = activated();
+  await Promise.resolve();
+  expect(panel.wiring.hosted?.available()).toBe(false);
+  panel.wiring.hosted?.start();
+  expect(controller.startHosted).not.toHaveBeenCalled();
+});
+
+it('WorkspaceRequired: does not adopt a folder added after activation for a home-root host', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  fakes.folders = [];
+  const { panel, controller } = activated();
+  fakes.folders = [{ uri: { fsPath: '/later' } }];
+  await Promise.resolve();
+  expect(panel.wiring.hosted?.available()).toBe(false);
+  panel.wiring.hosted?.start();
+  expect(controller.startHosted).not.toHaveBeenCalled();
+});
+
+it('WorkspaceRequired: does not resume a saved hosted reference when no workspace was captured', async () => {
+  fakes.settings.set('conversation.enabled', true);
+  fakes.folders = [];
+  const { controller } = activated();
+  controller.saved = {
+    scene: { root: '/home/matt', turn: 'agent', allowedCommands: [] },
+    finished: [],
+    events: [],
+    host: { provider: 'codex', ref: 'saved' },
+  };
+  await Promise.resolve();
+  changed('conversation.enabled');
+  expect(controller.resumeHosted).not.toHaveBeenCalled();
+});
+
+it('keeps hosted conversation opt-in by default', () => {
+  const { panel } = activated();
+  expect(panel.wiring.hosted?.available()).toBe(false);
+});
+
 /** Lets settings writes already started settle: the fake writes resolve on the next turns (#119). */
 async function settle(): Promise<void> {
   await new Promise<void>((resolve) => {
@@ -1238,6 +1598,16 @@ describe('activate', () => {
         },
         () => {
           expect(h.panel.showChatOrder).toHaveBeenLastCalledWith('newestFirst');
+        },
+      ],
+      [
+        'conversation.enabled',
+        'Codex chat',
+        () => {
+          h.panel.wiring.hostedEnabled.set(true);
+        },
+        () => {
+          expect(h.panel.showHostedEnabled).toHaveBeenLastCalledWith(false);
         },
       ],
       [
@@ -2035,6 +2405,17 @@ describe('activate', () => {
     activated();
     expect(fakes.made.speech.at(-1)?.options.localDesktop).toBe(false);
     fakes.remoteName = undefined;
+  });
+
+  it('reads, saves and reflects hosted Codex preference changes', () => {
+    const h = activated();
+    expect(h.panel.wiring.hostedEnabled.get()).toBe(false);
+    h.panel.wiring.hostedEnabled.set(true);
+    expect(fakes.updated).toContainEqual(['conversation.enabled', true, 1]);
+    fakes.settings.set('conversation.enabled', true);
+    changed('conversation.enabled');
+    expect(h.panel.showHostedEnabled).toHaveBeenCalledWith(true);
+    expect(h.panel.wiring.hostedEnabled.get()).toBe(true);
   });
 
   it('reads, saves and reflects pause-on-scroll changes', () => {

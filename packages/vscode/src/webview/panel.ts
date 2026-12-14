@@ -163,6 +163,7 @@ const ui = {
   speechCost: $('speech-cost', HTMLElement),
   showTerminals: $('show-terminals', HTMLInputElement),
   pauseOnScroll: $('pause-on-scroll', HTMLInputElement),
+  hostedEnabled: $('hosted-enabled', HTMLInputElement),
   commandApprovalSound: $('command-approval-sound', HTMLInputElement),
   commandApprovalsStatus: $('command-approvals-status', HTMLElement),
   revokeCommandApprovals: $('revoke-command-approvals', HTMLButtonElement),
@@ -191,6 +192,8 @@ const ui = {
   idleTitle: $('idle-title', HTMLElement),
   idleSummary: $('idle-summary', HTMLElement),
   idleText: $('idle-text', HTMLElement),
+  hostedStart: $('hosted-start', HTMLButtonElement),
+  hostedStop: $('hosted-stop', HTMLButtonElement),
   start: $('start', HTMLButtonElement),
   starting: $('starting', HTMLElement),
   reply: $('reply', HTMLTextAreaElement),
@@ -213,6 +216,10 @@ ui.tip.id = 'tip';
 
 let chatOrder: ChatOrder = 'newestFirst';
 let workerVisibility: WorkerVisibility = 'milestones';
+/** Maximum hosted messages retained in the visible page. */
+const HOSTED_HISTORY_LIMIT = 400;
+const hostedMessages = new Map<string, HTMLElement>();
+let hostedGeneration = 0;
 const workerGroups = new Map<number, HTMLElement>();
 const workerMessages = new Map<number, Map<string, HTMLElement>>();
 const activeWorkers = new Set<number>();
@@ -320,6 +327,7 @@ let followingLatest = true;
 let historyHeight = 0;
 let historyScrollHeight = 0;
 let active = false;
+let hostedActive = false;
 let calibrating = false;
 let turn = 'agent';
 let paused = false;
@@ -625,7 +633,7 @@ function addRun(id: number, command: string, phase: RunPhase, exitCode: number |
 // ---- The band --------------------------------------------------------------
 
 function attaching(): boolean {
-  return active && selection !== undefined && !selectionDismissed;
+  return active && !hostedActive && selection !== undefined && !selectionDismissed;
 }
 
 function syncAttach(): void {
@@ -742,7 +750,9 @@ function syncStatus(): void {
     setTip(
       ui.status,
       suspended
-        ? 'Ask your agent to start pairing again in the same project, or end this session.'
+        ? hostedActive
+          ? 'Enable hosted conversations to resume, or end this session.'
+          : 'Ask your agent to start pairing again in the same project, or end this session.'
         : 'The agent is listening for your reply. You can reply, ask a question, or say continue; it may continue after waiting.',
     );
     ui.status.tabIndex = 0;
@@ -763,7 +773,13 @@ function syncStatus(): void {
   if (suspended) {
     ui.dot.className = 'dot off';
     syncReading();
-    statusText('Suspended: waiting for the agent');
+    statusText(hostedActive ? 'Hosted conversation suspended' : 'Suspended: waiting for the agent');
+    return;
+  }
+  if (hostedActive) {
+    ui.dot.className = 'dot dim';
+    syncReading();
+    statusText('Chat ready');
     return;
   }
   if (showPause) {
@@ -1628,6 +1644,9 @@ function stopSpeech(): void {
 ui.speechStop.addEventListener('click', stopSpeech);
 ui.speechStopLive.addEventListener('click', stopSpeech);
 
+ui.hostedEnabled.addEventListener('change', () => {
+  vscode.postMessage({ type: 'hostedEnabled', value: ui.hostedEnabled.checked });
+});
 ui.pauseOnScroll.addEventListener('change', () => {
   vscode.postMessage({ type: 'pauseOnScroll', value: ui.pauseOnScroll.checked });
 });
@@ -1768,6 +1787,23 @@ function handle(message: ToPanel): void {
       workerVisibility = message.value;
       ui.workerVisibility.value = message.value;
       return;
+    case 'hostedText': {
+      const key = JSON.stringify([hostedGeneration, message.turn, message.item]);
+      let element = hostedMessages.get(key);
+      if (element === undefined) {
+        element = add(entry('agent'));
+        hostedMessages.set(key, element);
+        if (hostedMessages.size > HOSTED_HISTORY_LIMIT) {
+          // The map has exceeded its positive limit, so it contains an oldest entry.
+          // oxlint-disable-next-line typescript/no-non-null-assertion
+          const oldest = hostedMessages.entries().next().value!;
+          oldest[1].remove();
+          hostedMessages.delete(oldest[0]);
+        }
+      }
+      element.textContent = message.text;
+      return;
+    }
     case 'workerOutput': {
       // specs/WorkerOutput.tla, Output: show the original text only in Worker.
       let group = workerGroups.get(message.id);
@@ -2157,6 +2193,9 @@ function handle(message: ToPanel): void {
       syncStatus();
       return;
     }
+    case 'hostedEnabled':
+      ui.hostedEnabled.checked = message.value;
+      break;
     case 'pauseOnScroll':
       ui.pauseOnScroll.checked = message.value;
       return;
@@ -2210,6 +2249,24 @@ function handle(message: ToPanel): void {
       }
       replaying = false;
       return;
+    case 'hostedActive':
+      hostedActive = message.value;
+      ui.hostedStop.hidden = !hostedActive;
+      for (const control of [ui.pause, ui.revealCursor, ui.interrupt, ui.turn, ui.attention]) control.hidden = hostedActive;
+      for (const control of [ui.speed, ui.codeMode, ui.readingSpeed]) {
+        control.closest('.speed-wrap')?.toggleAttribute('hidden', hostedActive);
+      }
+      if (hostedActive) {
+        closeSpeedMenu();
+        closeCodeModeMenu();
+        closeReadingMenu();
+      }
+      syncAttach();
+      syncStatus();
+      return;
+    case 'canStartHosted':
+      ui.hostedStart.hidden = !message.value;
+      return;
     case 'canStart':
       // specs/Start.tla, `AnswerCheck`: the button shows exactly what the extension answered.
       ui.start.hidden = !message.value;
@@ -2221,6 +2278,7 @@ function handle(message: ToPanel): void {
     case 'session':
       if (message.active) {
         if (!message.suspended && !message.resumed) {
+          hostedGeneration++;
           workerGroups.clear();
           workerMessages.clear();
           ui.workerHistory.replaceChildren();
@@ -2669,6 +2727,13 @@ document.addEventListener('click', (e) => {
   if (a?.dataset.file !== undefined) vscode.postMessage({ type: 'openFile', file: a.dataset.file });
   if (a?.dataset.url !== undefined) vscode.postMessage({ type: 'openUrl', url: a.dataset.url });
   if (a?.dataset.command !== undefined) vscode.postMessage({ type: 'command', command: a.dataset.command });
+});
+
+ui.hostedStart.addEventListener('click', () => {
+  vscode.postMessage({ type: 'hostedStart' });
+});
+ui.hostedStop.addEventListener('click', () => {
+  vscode.postMessage({ type: 'hostedStop' });
 });
 
 // Start a session: Claude Code's CLI starts with the prompt in a hidden terminal (#107, #115).

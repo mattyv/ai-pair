@@ -81,6 +81,8 @@ it('HistoryNeverSends: restored history cannot target a fresh owner reusing its 
     );
     const controller = mock<Controller>({ commandApprovals: { all: false, commands: [], confirmationRequired: true } });
     const wiring = mock<PanelWiring>({
+      hosted: undefined,
+      hostedEnabled: undefined,
       workerEnabled: { get: () => false, set: () => {} },
       workerModel: { get: () => '', set: () => {} },
       workerVisibility: { get: () => 'milestones', set: () => {} },

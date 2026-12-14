@@ -16,6 +16,7 @@ describe('cross-host panel updates', () => {
       { type: 'navigatorCommentary', value: 'coach' },
       { type: 'replyBehavior', value: 'interrupt' },
       { type: 'replyBehavior', value: 'finishAction' },
+      { type: 'hostedEnabled', value: true },
       { type: 'pauseOnScroll', value: true },
       { type: 'commandApprovalSound', value: true },
       { type: 'commandApprovals', all: true, count: 2, confirmationRequired: true },
@@ -39,6 +40,7 @@ describe('cross-host panel updates', () => {
       { type: 'navigatorCommentary', value: 'coach', extra: true },
       { type: 'replyBehavior', value: 'invalid' },
       { type: 'replyBehavior', value: 'finishAction', extra: true },
+      { type: 'hostedEnabled', value: 'false' },
       { type: 'pauseOnScroll', value: 'false' },
       { type: 'commandApprovalSound', value: 'true' },
       { type: 'session', active: true, costSessionGeneration: 0 },
@@ -85,4 +87,17 @@ it('accepts bounded raw worker output in live updates and replay', () => {
   expect(localPanelUpdate.safeParse({ type: 'replay', events: [output] }).success).toBe(true);
   expect(localPanelUpdate.safeParse({ ...output, text: 'x'.repeat(16_385) }).success).toBe(false);
   expect(localPanelUpdate.safeParse({ ...output, id: 0 }).success).toBe(false);
+});
+
+it('accepts strict hosted availability updates', () => {
+  expect(localPanelUpdate.safeParse({ type: 'canStartHosted', value: true }).success).toBe(true);
+  expect(localPanelUpdate.safeParse({ type: 'canStartHosted', value: true, extra: 1 }).success).toBe(false);
+});
+
+it('validates bounded hosted snapshots and rejects extra fields', () => {
+  const snapshot = { type: 'hostedText', turn: 'turn-1', item: 'item-1', text: 'Hello' };
+  expect(localPanelUpdate.safeParse(snapshot).success).toBe(true);
+  expect(localPanelUpdate.safeParse({ ...snapshot, item: 'x'.repeat(129) }).success).toBe(false);
+  expect(localPanelUpdate.safeParse({ ...snapshot, text: 'x'.repeat(16_385) }).success).toBe(false);
+  expect(localPanelUpdate.safeParse({ ...snapshot, extra: true }).success).toBe(false);
 });

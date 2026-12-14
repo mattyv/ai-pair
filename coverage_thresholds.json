@@ -61,13 +61,25 @@
     }
   },
   "packages/audio-native/src/linux_mute_watcher.ts": {
-    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
   },
   "packages/audio-native/src/linux_output_mute.ts": {
-    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
   },
   "packages/audio-native/src/macos_mute_watcher.ts": {
-    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
   },
   "packages/audio-native/src/native_adapter.ts": {
     "unit": {
@@ -77,13 +89,25 @@
     }
   },
   "packages/audio-native/src/output_mute_control.ts": {
-    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
   },
   "packages/audio-native/src/output_mute_factory.ts": {
-    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
   },
   "packages/audio-native/src/output_mute_monitor.ts": {
-    "unit": { "lines": 100, "branches": 100, "functions": 100 }
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
   },
   "packages/audio-native/src/ownership.ts": {
     "unit": {
@@ -231,6 +255,18 @@
       "functions": 100
     }
   },
+  "packages/core/src/conversation.ts": {
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    },
+    "integration": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
+  },
   "packages/core/src/diagnostic_delivery.ts": {
     "unit": {
       "lines": 100,
@@ -252,6 +288,18 @@
   },
   "packages/core/src/facepalm_cue.ts": {
     "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
+  },
+  "packages/core/src/hosted_provider.ts": {
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    },
+    "integration": {
       "lines": 100,
       "branches": 100,
       "functions": 100
@@ -388,6 +436,18 @@
   },
   "packages/protocol/src/facepalm.ts": {
     "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
+  },
+  "packages/protocol/src/hosted_codex.ts": {
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    },
+    "integration": {
       "lines": 100,
       "branches": 100,
       "functions": 100
@@ -708,6 +768,30 @@
   },
   "packages/vscode/src/facepalm_client.ts": {
     "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
+  },
+  "packages/vscode/src/hosted_codex.ts": {
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    },
+    "integration": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
+  },
+  "packages/vscode/src/hosted_codex_process.ts": {
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    },
+    "integration": {
       "lines": 100,
       "branches": 100,
       "functions": 100
@@ -1040,14 +1124,14 @@
       "functions": 100
     }
   },
-  "packages/vscode/src/speech_pcm.ts": {
+  "packages/vscode/src/speech_output_router.ts": {
     "unit": {
       "lines": 100,
       "branches": 100,
       "functions": 100
     }
   },
-  "packages/vscode/src/speech_output_router.ts": {
+  "packages/vscode/src/speech_pcm.ts": {
     "unit": {
       "lines": 100,
       "branches": 100,
@@ -1243,6 +1327,13 @@
     }
   },
   "scripts/normalize_architecture.ts": {
+    "unit": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100
+    }
+  },
+  "scripts/select_integration_coverage.ts": {
     "unit": {
       "lines": 100,
       "branches": 100,

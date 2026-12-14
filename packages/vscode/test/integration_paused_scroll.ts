@@ -55,7 +55,10 @@ export async function pausedScrollPaths(api: Api, root: string): Promise<void> {
       await controller.start(`paused scrolling ${smooth}`);
       await controller.read(name);
       editor.revealRange(new vscode.Range(0, 0, 0, 0), vscode.TextEditorRevealType.AtTop);
-      await sleep(600);
+      // Native smooth scrolling can take longer than a fixed delay under load.
+      for (let attempt = 0; attempt < 100 && editor.visibleRanges[0]?.start.line !== 0; attempt++) {
+        await sleep(50);
+      }
       assert.equal(editor.visibleRanges[0]?.start.line, 0, 'view must start at the top');
       await controller.step([{ move: { file: name, line: 400, to: 'line_end' } }]);
       // Prove the follow navigation began before pausing.

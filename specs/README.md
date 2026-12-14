@@ -3135,8 +3135,8 @@ reason is not modeled.
 
 ### `SettingRoundTrip`: panel settings across a slow link
 
-The playback pause-on-scroll checkbox uses this same setting round trip; it adds
-no new modeled transition.
+The playback pause-on-scroll and hosted Codex chat checkboxes use this same
+setting round trip; they add no new modeled transition.
 
 `SettingRoundTrip.tla` follows a panel setting from `Set`, through writes in
 flight to VS Code's user settings, to `Land` or `Fail`, with `PageLoad` and
@@ -4937,3 +4937,89 @@ without clearing the last observation. `output_mute_control.test.ts` checks
 that a finished job does not restart on a setting change and that a same-route
 unknown retains its previous mute. The router and companion output tests check
 that only the matching job can finish its monitor.
+
+### Proposed hosted conversation (`Conversation`)
+
+`Conversation.cfg` checks two child generations and one queued successor. TLC
+finds 400 distinct states. `Close` is weakly fair; the retirement progress
+property therefore assumes physical close eventually arrives, including after a
+blocked timeout. No fairness is assumed for a provider response. An uncertain
+send stays unknown and is never retried; a separate queued successor may exist
+while a turn runs. Stop clears queued replies without marking the active turn
+finished; an unknown predecessor blocks sending a successor;
+reconciliation and explicit recovery are outside this model. Retirement
+invalidates the live turn without asserting that it ended. The abstract resume
+action accepts the stored reference or records a
+failure, and a successor cannot start until that resume succeeds. It does not
+model provider persistence or an actual reload handshake.
+The hosted conversation guide passes through the provider open request on both
+fresh and resumed sessions; the solitary test `supplies the conversational guide
+on fresh and resumed openings` checks this. Guide wording and response quality
+are outside the lifecycle model.
+
+This proposal does not model approvals, message ordering, draft handling,
+provider protocol, or actual process reaping. It is not implementation proof.
+
+Mutation checks on isolated copies: clearing the turn on interrupt violated
+`InterruptIsNotEnd`; removing event identity guards violated `StaleSilent`;
+accepting any resume reference violated `ResumeSameRefOrFail`; releasing an
+owner on a blocked timeout violated `OneChild`; requeueing unknown delivery
+violated `UnknownNotReplayed`; allowing a fresh start without successful
+resume violated `ResumeBeforeStart`. Each produced a TLC counterexample. The model
+and its properties must be extended as the protocol and implementation are
+specified.
+
+### HostedAdmission
+
+`HostedAdmission.tla` models exclusive hosted and external ownership through
+reload and retirement, including ignored stale relay callbacks. `HostedExclusive`
+checks calls, and `HostedOwnerHeld` forbids an external takeover or release.
+`RetirementCloses` assumes weak fairness of physical `Closed`; production holds
+ownership when close is unconfirmed. TLC explored 24 states (8 distinct).
+Suspending also retains ownership until physical close. End during suspension
+changes the destination to idle after
+close; mutating it to release ownership before close violates `HostedOwnerHeld`.
+`SuspensionCloses` assumes weak fairness of that close. Removing its fairness
+assumption violates the property. Allowing
+external calls during hosting violated `HostedExclusive`; replacing the hosted
+owner in `StaleRelay` violated `HostedOwnerHeld`; removing close fairness violated
+`RetirementCloses`. Controller tests exercise external tool rejection and stale
+relay callbacks; `hosted_bridge.e2e.test.ts` checks stale owner calls, report
+restoration and disconnect through a real loopback bridge.
+
+### HostedResume
+
+`HostedResume.tla` models fresh admission and resumption only when the host
+captured a workspace at activation; adding a folder later does not replace that
+captured binding. Resumption also requires the persisted provider, root and
+opaque reference to match. `HostedResume.cfg` explored eight distinct states
+(eight generated), checking `WorkspaceRequired`, `SameBinding`, and both
+`StartProgress` and `ResumeProgress`. Progress assumes weak fairness for the
+matching actions; it does not assert provider availability. Removing either
+the fresh-start or resume workspace guard separately violates
+`WorkspaceRequired`. The existing provider, root and reference mutations
+violate `SameBinding`. Extension and controller tests check those bindings;
+`integration_hosted_no_workspace.ts` checks an actual empty window, no hosted
+session or CLI spawn, and external-session compatibility.
+
+| Invariant | Test |
+| --- | --- |
+| `TypeOK` | `WorkspaceRequired: does not offer or start hosted chat without a workspace folder` |
+| `SameBinding` | `binds a hosted resume to its provider and workspace`; `fails closed when a hosted reload has no reference or resumes a different reference` |
+| `WorkspaceRequired` | `WorkspaceRequired: does not offer or start hosted chat without a workspace folder`; `WorkspaceRequired: does not adopt a folder added after activation for a home-root host`; `WorkspaceRequired: does not resume a saved hosted reference when no workspace was captured` |
+
+### HostedInteraction
+
+`HostedInteraction.tla` models turn and attention controls in hosted and
+external sessions. TLC checked 12 states (6 distinct). Removing either hosted
+admission guard violates `HostedControlsQuiet`. `ExternalHandback` assumes a
+handback eventually occurs; removing its fairness assumption violates it.
+A wrong hosted status violates `HostedStatusAccurate`. Controller and page
+tests cover the corresponding shortcuts, controls, and status.
+
+### HostedReportQueue
+
+`HostedReportQueue.tla` checks that hosted edits and stops do not accumulate
+external relay reports. TLC explored 19 states (8 distinct). Removing either
+hosted guard violates `HostedNoReports`; removing fair report draining violates
+`ExternalReportsDrain`. The model abstracts report contents and process close.

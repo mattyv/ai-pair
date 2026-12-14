@@ -74,6 +74,16 @@ restart it so it reloads its MCP configuration. Open a project in VS Code,
 start the agent in that folder, and ask it to pair. See [Connect your
 agent](#connect-your-agent) for supported agents and configuration details.
 
+## Hosted Codex conversation preview
+
+The experimental hosted conversation is off by default. In Pair Settings, enable
+**Codex chat (preview)** to offer **Start Codex conversation** in the idle Pair
+panel. The workspace host needs Codex CLI 0.174.0 or 0.175.0 on its PATH and an
+existing sign-in. This preview is text-only:
+Pair editing tools and the background worker are unavailable in the hosted
+conversation. See the [hosted conversation preview](docs/hosted-conversation-preview.md)
+for its safety boundary, setup, and unverified cases.
+
 ## Pair with a background worker
 
 Split agents are an experimental option for Codex and Claude Code. The

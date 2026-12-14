@@ -1441,6 +1441,26 @@ describe('links, by keyboard and screen reader (#16)', () => {
   });
 });
 
+describe('Hosted conversation controls', () => {
+  it('offers a separate stop control only for an active hosted session', () => {
+    expect(element('hosted-stop').closest('.idle')).toBeNull();
+    expect(element('hosted-stop').hidden).toBe(true);
+    send({ type: 'hostedActive', value: true });
+    expect(element('hosted-stop').hidden).toBe(false);
+    click(element('hosted-stop'));
+    expect(posted()).toContainEqual({ type: 'hostedStop' });
+    send({ type: 'hostedActive', value: false });
+    expect(element('hosted-stop').hidden).toBe(true);
+  });
+  it('shows the hosted start control only when enabled and sends its intent', () => {
+    expect(element('hosted-start').hidden).toBe(true);
+    send({ type: 'canStartHosted', value: true });
+    expect(element('hosted-start').hidden).toBe(false);
+    click(element('hosted-start'));
+    expect(posted()).toContainEqual({ type: 'hostedStart' });
+  });
+});
+
 describe('Start a session (specs/Start.tla, #107)', () => {
   it('ClicksNeedButtonProp: hides Start a session until the extension says it can start one', () => {
     expect(startHidden()).toBe(true);
@@ -4479,4 +4499,82 @@ it('reflects and changes the pause-on-scroll preference', () => {
   expect(posted()).toContainEqual({ type: 'pauseOnScroll', value: false });
   send({ type: 'pauseOnScroll', value: true });
   expect(checkbox.checked).toBe(true);
+});
+
+it('updates a hosted text snapshot in place and replays it once', () => {
+  send({ type: 'hostedText', turn: '1', item: '1', text: 'A' });
+  send({ type: 'programmer', text: 'Question' });
+  send({ type: 'hostedText', turn: '1', item: '1', text: 'Answer' });
+  expect(history().filter((entry) => entry === 'Answer')).toHaveLength(1);
+  expect(history()).not.toContain('A');
+  expect(history()).toContain('Question');
+});
+
+it('replays hosted snapshots across sessions without merging repeated keys', () => {
+  send({
+    type: 'replay',
+    events: [
+      { type: 'session', active: true },
+      { type: 'hostedText', turn: '1', item: '1', text: 'First' },
+      { type: 'session', active: false, reason: 'programmer' },
+      { type: 'session', active: true },
+      { type: 'hostedText', turn: '1', item: '1', text: 'Second' },
+    ],
+  });
+  expect(history()).toContain('First');
+  expect(history()).toContain('Second');
+});
+
+it('bounds hosted snapshot entries and evicts the oldest display with its lookup', () => {
+  for (let id = 0; id <= 400; id++) {
+    send({ type: 'hostedText', turn: '1', item: String(id), text: `Message ${id}` });
+  }
+  expect(history()).not.toContain('Message 0');
+  expect(history()).toContain('Message 400');
+  send({ type: 'hostedText', turn: '1', item: '0', text: 'Message again' });
+  expect(history()).toContain('Message again');
+  expect(history()).not.toContain('Message 1');
+  expect(history().filter((message) => message.startsWith('Message'))).toHaveLength(400);
+});
+
+it('hides editing and turn controls during hosted chat, restoring them for external pairing', () => {
+  start();
+  send({ type: 'selection', ref: { file: 'a.ts', line: 1, endLine: 2 } });
+  send({ type: 'hostedActive', value: true });
+  for (const id of ['pause', 'reveal-cursor', 'interrupt', 'turn', 'attention']) expect(element(id).hidden).toBe(true);
+  for (const id of ['speed', 'code-mode', 'reading-speed']) expect(element(id).closest('.speed-wrap')?.hasAttribute('hidden')).toBe(true);
+  expect(element('attach').classList.contains('on')).toBe(false);
+  expect(element('hosted-stop').hidden).toBe(false);
+  expect(element('end').hidden).toBe(false);
+  typeReply('hello');
+  click(element('send'));
+  expect(posted()).toContainEqual({ type: 'reply', text: 'hello', attach: false });
+  send({ type: 'hostedActive', value: false });
+  for (const id of ['pause', 'reveal-cursor', 'interrupt', 'turn', 'attention']) expect(element(id).hidden).toBe(false);
+  for (const id of ['speed', 'code-mode', 'reading-speed']) expect(element(id).closest('.speed-wrap')?.hasAttribute('hidden')).toBe(false);
+});
+
+it('shows hosted chat and suspension status without suggesting an external agent restart', () => {
+  start();
+  send({ type: 'state', state: 'thinking', turn: 'agent', paused: false });
+  send({ type: 'hostedActive', value: true });
+  expect(text('status-text')).toBe('Chat ready');
+  send({ type: 'session', active: true, suspended: true });
+  expect(text('status-text')).toBe('Hosted conversation suspended');
+  expect(element('status-text').dataset.tip).toContain('hosted');
+  expect(element('status-text').dataset.tip).not.toContain('start pairing');
+  send({ type: 'hostedActive', value: false });
+  expect(text('status-text')).toBe('Suspended: waiting for the agent');
+});
+
+it('reflects and changes the hosted Codex preference', () => {
+  const checkbox = element('hosted-enabled');
+  if (!(checkbox instanceof window.HTMLInputElement)) throw new TypeError('missing checkbox');
+  send({ type: 'hostedEnabled', value: true });
+  expect(checkbox.checked).toBe(true);
+  checkbox.checked = false;
+  checkbox.dispatchEvent(new window.Event('change', { bubbles: true }));
+  expect(posted()).toContainEqual({ type: 'hostedEnabled', value: false });
+  send({ type: 'hostedEnabled', value: false });
+  expect(checkbox.checked).toBe(false);
 });

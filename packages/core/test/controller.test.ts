@@ -7,18 +7,29 @@ import { reportDiagnostic } from '../src/diagnostic_delivery';
 // timers are fake. Every report is parsed by REPORT_SCHEMA.
 
 import * as path from 'node:path';
+import { ok } from 'node:assert/strict';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { CURSOR_MARKER, REPORT_SCHEMA, type Action, type BatchResult, type FacepalmCue, type Report } from '@ai-pair/protocol';
 import { defaultConfig, type Config } from '../src/config';
 import { Controller, isSavedSession, type SavedSession } from '../src/controller';
+import { HostedDeliveryUnknownError, HostedProviderError } from '../src/hosted_provider';
 import { numberedDiff, lineChanges } from '../src/diff';
 import { followChange, rehearse } from '../src/rehearsal';
 import type { LineIds, Sighting } from '../src/lines';
 import type { Failure, Scene, Stage } from '../src/player';
 import type { DiagnosticEvent, EditorPort, FacepalmPort, NarrationPort, PanelEvent, PanelPort, SharedSelection } from '../src/ports';
 import { glideDuration, withOverrides } from '../src/timing';
+
+vi.mock('../src/hosted_provider', () => ({
+  HostedDeliveryUnknownError: class extends Error {},
+  HostedProviderError: class extends Error {
+    constructor(readonly category: string) {
+      super('provider details');
+    }
+  },
+}));
 
 vi.mock('node:crypto', () => {
   let next = 0;
@@ -3979,4 +3990,381 @@ describe('retiring Facepalm', () => {
       h.controller.endSession();
     }).not.toThrow();
   });
+});
+
+describe('hosted conversation admission', () => {
+  it('refuses an external start while a hosted session is suspended after reload', async () => {
+    const first = harness();
+    const conversation = {
+      ref: 'opaque-ref',
+      send: vi.fn().mockResolvedValue(undefined),
+      stop: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    first.controller.startHosted(conversation, ROOT, 'codex');
+    const saved = first.controller.saved;
+    expect(saved?.host).toEqual({ provider: 'codex', ref: 'opaque-ref' });
+    const restored = harness();
+    ok(saved);
+    restored.controller.revive(saved);
+    await expect(restored.controller.start()).rejects.toMatchObject({ code: 'session_active' });
+  });
+
+  it('routes replies and stop to the hosted conversation and retires before release', async () => {
+    const h = harness();
+    const { promise: closed, resolve: release } = Promise.withResolvers<void>();
+    const conversation = {
+      ref: 'opaque-ref',
+      send: vi.fn().mockResolvedValue(undefined),
+      stop: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn(() => closed),
+    };
+    h.controller.startHosted(conversation, ROOT, 'codex');
+    h.controller.userMessage('hello');
+    expect(conversation.send).toHaveBeenCalledWith('hello');
+    await h.controller.stopHosted();
+    expect(conversation.stop).toHaveBeenCalledOnce();
+    const ending = h.controller.endHosted();
+    await expect(h.controller.start()).rejects.toMatchObject({ code: 'session_active' });
+    release();
+    await ending;
+    await expect(h.controller.start()).resolves.toBeDefined();
+  });
+});
+
+describe('hosted ownership failure cases', () => {
+  it('keeps ownership if retirement fails', async () => {
+    const h = harness();
+    const conversation = {
+      ref: 'opaque',
+      send: vi.fn().mockResolvedValue(undefined),
+      stop: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockRejectedValue(new Error('unconfirmed')),
+    };
+    h.controller.startHosted(conversation, ROOT, 'codex');
+    await expect(h.controller.endHosted()).rejects.toThrow('unconfirmed');
+    await expect(h.controller.start()).rejects.toMatchObject({ code: 'session_active' });
+    expect(h.controller.saved?.host).toEqual({ provider: 'codex', ref: 'opaque' });
+  });
+
+  it('keeps the saved opaque reference while awaiting lazy resume', () => {
+    const first = harness();
+    first.controller.startHosted({ ref: 'opaque', send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+    const restored = harness();
+    const saved = first.controller.saved;
+    ok(saved);
+    restored.controller.revive(saved);
+    expect(restored.controller.saved?.host).toEqual({ provider: 'codex', ref: 'opaque' });
+  });
+
+  it('does not interrupt the provider when playback is interrupted or the turn is taken', () => {
+    const h = harness();
+    const conversation = { ref: 'opaque', send: vi.fn(), stop: vi.fn(), close: vi.fn() };
+    h.controller.startHosted(conversation, ROOT, 'codex');
+    h.controller.userInterrupt();
+    h.controller.takeTurn();
+    expect(conversation.stop).not.toHaveBeenCalled();
+    expect(conversation.send).not.toHaveBeenCalled();
+  });
+});
+
+it('fails closed when a hosted reload has no reference or resumes a different reference', () => {
+  const original = harness();
+  original.controller.startHosted({ ref: 'same', send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  const saved = original.controller.saved;
+  ok(saved);
+  const restored = harness();
+  restored.controller.revive(saved);
+  expect(() => {
+    restored.controller.resumeHosted({ ref: 'other', send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  }).toThrow();
+  const missing = harness();
+  missing.controller.revive({ ...saved, host: {} });
+  expect(() => {
+    missing.controller.resumeHosted({ ref: undefined, send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  }).toThrow();
+});
+
+it('refuses external tool calls throughout a hosted session', async () => {
+  const h = harness();
+  h.controller.startHosted({ ref: 'opaque', send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  await expect(h.controller.step([])).rejects.toMatchObject({ code: 'session_active' });
+  await expect(h.controller.listen()).rejects.toMatchObject({ code: 'session_active' });
+  await expect(h.controller.end()).rejects.toMatchObject({ code: 'session_active' });
+  await expect(h.controller.read('file')).rejects.toMatchObject({ code: 'session_active' });
+});
+
+it('ignores a stale external disconnect or report restoration during a hosted session', async () => {
+  const h = harness();
+  const oldReport = await h.controller.start();
+  h.controller.endSession();
+  await h.controller.end();
+  h.controller.startHosted({ ref: 'hosted', send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  const hosted = h.controller.saved;
+  h.controller.disconnect();
+  h.controller.restore(oldReport);
+  expect(h.controller.saved?.sessionId).toBe(hosted?.sessionId);
+  expect(h.controller.saved?.host).toEqual({ provider: 'codex', ref: 'hosted' });
+  expect(h.panel.post.mock.calls).not.toContainEqual([expect.objectContaining({ type: 'session', suspended: true })]);
+});
+
+it('binds a hosted resume to its provider and workspace', () => {
+  const first = harness();
+  const conversation = { ref: 'opaque', send: vi.fn(), stop: vi.fn(), close: vi.fn() };
+  first.controller.startHosted(conversation, ROOT, 'codex');
+  const saved = first.controller.saved;
+  ok(saved);
+  expect(saved.host).toEqual({ provider: 'codex', ref: 'opaque' });
+  expect(saved.scene.root).toBe(ROOT);
+  const restored = harness();
+  restored.controller.revive(saved);
+  expect(() => {
+    restored.controller.resumeHosted(conversation, '/different', 'codex');
+  }).toThrow();
+  const wrongProvider = harness();
+  wrongProvider.controller.revive({ ...saved, host: { provider: 'other', ref: 'opaque' } });
+  expect(() => {
+    wrongProvider.controller.resumeHosted(conversation, ROOT, 'codex');
+  }).toThrow();
+});
+
+it('refuses an external start queued before hosted admission without marking the hosted agent absent', async () => {
+  const h = harness();
+  const external = h.controller.start();
+  h.controller.startHosted({ ref: 'hosted', send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  await expect(external).rejects.toMatchObject({ code: 'session_active' });
+  await settle(CONFIG.absentMs);
+  expect(h.panel.post.mock.calls).not.toContainEqual([expect.objectContaining({ type: 'state', state: 'absent' })]);
+});
+
+it('ignores hosted stop on an external session', async () => {
+  const h = await started();
+  const currentPlayer = player();
+  await h.controller.stopHosted();
+  expect(h.panel.post.mock.calls).not.toContainEqual([{ type: 'interrupt' }]);
+  expect(currentPlayer.play).not.toHaveBeenCalled();
+});
+
+it('releases hosted ownership after a previously unconfirmed retirement is later confirmed', async () => {
+  const h = harness();
+  const close = vi.fn().mockRejectedValueOnce(new Error('unconfirmed')).mockResolvedValueOnce(undefined);
+  h.controller.startHosted({ ref: 'opaque', send: vi.fn(), stop: vi.fn(), close }, ROOT, 'codex');
+  await expect(h.controller.endHosted()).rejects.toThrow('unconfirmed');
+  await expect(h.controller.start()).rejects.toMatchObject({ code: 'session_active' });
+  await h.controller.endHosted();
+  await expect(h.controller.start()).resolves.toBeDefined();
+});
+
+it.each([
+  [new HostedProviderError('cli_missing'), 'The agent CLI was not found. Install it on the workspace host and try again.'],
+  [new HostedProviderError('unavailable'), 'The agent could not be started. Check its CLI on the workspace host.'],
+  [
+    new HostedProviderError('unsupported_version'),
+    'This agent CLI version is unsupported. Install a supported version on the workspace host.',
+  ],
+  [new HostedProviderError('resume_unavailable'), 'The saved conversation could not be resumed. End it to start a new conversation.'],
+  [
+    new HostedProviderError('safety_check_failed'),
+    'Agent tool safety checks failed. Review the workspace host configuration before trying again.',
+  ],
+  [
+    new HostedProviderError('sign_in_required'),
+    'Agent sign-in is required on the workspace host. Sign in with the agent CLI, then try again.',
+  ],
+  [
+    new HostedDeliveryUnknownError(),
+    'The reply may have reached the agent. Its delivery is unknown; it will not be sent again automatically.',
+  ],
+  [new Error('secret provider details'), 'The hosted reply could not be sent. Its delivery may be unknown.'],
+])('shows a fixed hosted failure notice without provider details', async (error, notice) => {
+  const h = harness();
+  h.controller.startHosted({ ref: 'opaque', send: vi.fn().mockRejectedValue(error), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  h.controller.userMessage('hello');
+  await Promise.resolve();
+  expect(h.panel.post.mock.calls).toContainEqual([{ type: 'say', text: notice }]);
+  expect(JSON.stringify(h.panel.post.mock.calls)).not.toContain('secret provider details');
+});
+
+it('retires a hosted process on shutdown while keeping the session and resume reference', async () => {
+  const h = harness();
+  const conversation = { ref: 'thread', send: vi.fn(), stop: vi.fn(), close: vi.fn().mockResolvedValue(undefined) };
+  h.controller.startHosted(conversation, ROOT, 'codex');
+  const sessionId = h.controller.saved?.sessionId;
+  await h.controller.suspendHosted();
+  expect(conversation.close).toHaveBeenCalledOnce();
+  expect(h.controller.saved).toMatchObject({ sessionId, host: { provider: 'codex', ref: 'thread' } });
+  expect(h.controller.isSuspended).toBe(true);
+  await expect(h.controller.start()).rejects.toMatchObject({ code: 'session_active' });
+});
+
+it('holds a hosted session suspended while process retirement is pending', async () => {
+  const h = harness();
+  const closing = Promise.withResolvers<void>();
+  const conversation = { ref: 'thread', send: vi.fn().mockResolvedValue(undefined), stop: vi.fn(), close: vi.fn(() => closing.promise) };
+  h.controller.startHosted(conversation, ROOT, 'codex');
+  const suspended = h.controller.suspendHosted();
+  h.controller.userMessage('not delivered');
+  expect(conversation.send).not.toHaveBeenCalled();
+  await expect(h.controller.start()).rejects.toMatchObject({ code: 'session_active' });
+  closing.resolve();
+  await suspended;
+  h.controller.resumeHosted({ ref: 'thread', send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  expect(h.controller.isSuspended).toBe(false);
+});
+
+it('keeps a reference established while suspension waits for retirement', async () => {
+  const h = harness();
+  const closing = Promise.withResolvers<void>();
+  let reference: string | undefined;
+  const conversation = {
+    get ref() {
+      return reference;
+    },
+    send: vi.fn(),
+    stop: vi.fn(),
+    close: vi.fn(() => closing.promise),
+  };
+  h.controller.startHosted(conversation, ROOT, 'codex');
+  const suspended = h.controller.suspendHosted();
+  reference = 'late-thread';
+  closing.resolve();
+  await suspended;
+  expect(h.controller.saved?.host).toEqual({ provider: 'codex', ref: 'late-thread' });
+});
+
+it('lets End win a race with pending hosted suspension without releasing ownership early', async () => {
+  const h = harness();
+  const closing = Promise.withResolvers<void>();
+  const conversation = { ref: 'thread', send: vi.fn(), stop: vi.fn(), close: vi.fn(() => closing.promise) };
+  h.controller.startHosted(conversation, ROOT, 'codex');
+  const suspension = h.controller.suspendHosted();
+  const ending = h.controller.endHosted();
+  await expect(h.controller.start()).rejects.toMatchObject({ code: 'session_active' });
+  closing.resolve();
+  await Promise.all([suspension, ending]);
+  expect(h.controller.saved).toBeUndefined();
+  await expect(h.controller.start()).resolves.toBeDefined();
+});
+
+it('ignores turn and attention shortcuts in hosted conversations', () => {
+  const h = harness();
+  h.controller.startHosted({ ref: 'thread', send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  h.controller.takeTurn();
+  h.controller.requestAttention();
+  expect(h.controller.turn).toBe('agent');
+  expect(h.panel.post.mock.calls).not.toContainEqual([{ type: 'turn', to: 'programmer' }]);
+  expect(h.panel.post.mock.calls).not.toContainEqual([{ type: 'attention', state: 'requested' }]);
+});
+
+it('refuses hosted admission over an external session and resume without a suspended host', async () => {
+  const h = await started();
+  const conversation = { ref: 'thread', send: vi.fn(), stop: vi.fn(), close: vi.fn() };
+  expect(() => {
+    h.controller.startHosted(conversation, ROOT, 'codex');
+  }).toThrow();
+  expect(() => {
+    h.controller.resumeHosted(conversation, ROOT, 'codex');
+  }).toThrow();
+  await h.controller.suspendHosted();
+  await h.controller.endHosted();
+});
+
+it('saves a hosted session before the first provider reference exists', () => {
+  const h = harness();
+  h.controller.startHosted({ ref: undefined, send: vi.fn(), stop: vi.fn(), close: vi.fn() }, ROOT, 'codex');
+  expect(h.controller.saved?.host).toEqual({ provider: 'codex' });
+});
+
+it('handles concurrent End calls without affecting the next session', async () => {
+  const h = harness();
+  const closed = Promise.withResolvers<void>();
+  h.controller.startHosted({ ref: 'thread', send: vi.fn(), stop: vi.fn(), close: vi.fn(() => closed.promise) }, ROOT, 'codex');
+  const first = h.controller.endHosted();
+  const second = h.controller.endHosted();
+  closed.resolve();
+  await Promise.all([first, second]);
+  await expect(h.controller.start()).resolves.toBeDefined();
+});
+
+it('reports an unconfirmed hosted end and keeps ownership', async () => {
+  const h = harness();
+  h.controller.startHosted(
+    { ref: 'thread', send: vi.fn(), stop: vi.fn(), close: vi.fn().mockRejectedValue(new Error('private')) },
+    ROOT,
+    'codex',
+  );
+  h.controller.endSession();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(h.panel.post.mock.calls).toContainEqual([{ type: 'say', text: 'The hosted conversation could not be stopped.' }]);
+  expect(h.controller.saved?.host?.ref).toBe('thread');
+});
+
+it('drops a late hosted send failure after the conversation ends', async () => {
+  const h = harness();
+  const sent = Promise.withResolvers<void>();
+  h.controller.startHosted(
+    { ref: 'thread', send: vi.fn(() => sent.promise), stop: vi.fn(), close: vi.fn().mockResolvedValue(undefined) },
+    ROOT,
+    'codex',
+  );
+  h.controller.userMessage('hello', undefined, false, { resume: true });
+  await h.controller.endHosted();
+  sent.reject(new Error('private'));
+  await Promise.resolve();
+  expect(JSON.stringify(h.panel.post.mock.calls)).not.toContain('delivery may be unknown');
+});
+
+it('preserves a missing reference when a hosted session suspends before first send', async () => {
+  const h = harness();
+  h.controller.startHosted({ ref: undefined, send: vi.fn(), stop: vi.fn(), close: vi.fn().mockResolvedValue(undefined) }, ROOT, 'codex');
+  await h.controller.suspendHosted();
+  expect(h.controller.saved?.host).toEqual({ provider: 'codex' });
+});
+
+it('drops an old End failure after a later retirement completes', async () => {
+  const h = harness();
+  const firstClose = Promise.withResolvers<void>();
+  const close = vi.fn().mockReturnValueOnce(firstClose.promise).mockResolvedValueOnce(undefined);
+  h.controller.startHosted({ ref: 'thread', send: vi.fn(), stop: vi.fn(), close }, ROOT, 'codex');
+  h.controller.endSession();
+  await h.controller.endHosted();
+  firstClose.reject(new Error('old failure'));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(h.panel.post.mock.calls).not.toContainEqual([{ type: 'say', text: 'The hosted conversation could not be stopped.' }]);
+});
+
+it('binds hosted sessions to the caller-selected provider without assuming Codex', () => {
+  const h = harness();
+  const conversation = { ref: 'thread', send: vi.fn(), stop: vi.fn(), close: vi.fn() };
+  h.controller.startHosted(conversation, ROOT, 'other-provider');
+  const saved = h.controller.saved;
+  ok(saved);
+  expect(saved.host).toEqual({ provider: 'other-provider', ref: 'thread' });
+  const restored = harness();
+  restored.controller.revive(saved);
+  expect(() => {
+    restored.controller.resumeHosted(conversation, ROOT, 'codex');
+  }).toThrow();
+  restored.controller.resumeHosted(conversation, ROOT, 'other-provider');
+  expect(restored.controller.isSuspended).toBe(false);
+});
+
+it('does not accumulate edit or interrupt reports during hosted text chat', async () => {
+  const h = harness();
+  const conversation = { ref: 'thread', send: vi.fn(), stop: vi.fn().mockResolvedValue(undefined), close: vi.fn() };
+  h.controller.startHosted(conversation, ROOT, 'codex');
+  const changes = [{ offset: 0, deleteLength: 1, text: 'b' }];
+  const playerBefore = player();
+  vi.mocked(lineChanges).mockClear();
+  for (let index = 0; index < 3; index++) {
+    h.controller.userEdit('/project/a', 'a', 'b', changes);
+    h.controller.otherEdit('/project/a', 'a', 'b', changes);
+    await h.controller.stopHosted();
+  }
+  expect(conversation.stop).toHaveBeenCalledTimes(3);
+  expect(h.controller.saved?.events).toEqual([]);
+  expect(playerBefore.transform).not.toHaveBeenCalled();
+  expect(vi.mocked(lineChanges)).not.toHaveBeenCalled();
 });

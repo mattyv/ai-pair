@@ -25,8 +25,10 @@ if [[ "${platform}" == Linux ]]; then
 fi
 for fixture in integration_catalog_paths integration_companion_faults \
   integration_companion_version integration_workspace_incompatible \
-  integration_no_workspace integration_restricted_runtime \
-  integration_release_extension_owner_paths integration_old_extension \
+  integration_no_workspace integration_hosted_no_workspace \
+  integration_restricted_runtime \
+  integration_release_extension_owner_paths integration_hosted_paths \
+  integration_hosted_adverse_paths integration_old_extension \
   integration_old_extension_dismissed; do
   if [[ "${platform}" != Linux ]] \
     && [[ "${fixture}" == integration_catalog_paths ||
@@ -65,7 +67,8 @@ for fixture in integration_catalog_paths integration_companion_faults \
     --bundle --platform=node --format=cjs --target=node22 --external:vscode \
     --outfile="${fixture_tmp}/${fixture}.js" --log-level=warning)
   workspace_args=()
-  if [[ "${fixture}" != integration_no_workspace ]]; then
+  if [[ "${fixture}" != integration_no_workspace &&
+    "${fixture}" != integration_hosted_no_workspace ]]; then
     workspace_args=("${profile}/${fixture}/workspace")
   fi
   TMPDIR="${short_tmp}" AI_PAIR_HOME="${profile}/${fixture}/home" \

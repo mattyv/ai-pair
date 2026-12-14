@@ -1336,3 +1336,36 @@ test('reply history recalls, edits and preserves multiline caret navigation', as
   expect(after).toBeGreaterThan(0);
   expect(after).toBeLessThan(before);
 });
+
+test('Codex preview setting is keyboard accessible and reflects host updates', async ({ page }) => {
+  const post = await load(page);
+  await post({ type: 'hostedEnabled', value: false });
+  await post({ type: 'canStartHosted', value: false });
+  const start = page.getByRole('button', { name: 'Start Codex conversation' });
+  await expect(start).toBeHidden();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  const checkbox = dialog.getByRole('checkbox', { name: 'Codex chat (preview)' });
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.focus();
+  await page.keyboard.press('Space');
+  await expect(checkbox).toBeChecked();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        return (globalThis as unknown as { messages: unknown[] }).messages;
+      }),
+    )
+    .toContainEqual({ type: 'hostedEnabled', value: true });
+  await post({ type: 'hostedEnabled', value: true });
+  await post({ type: 'canStartHosted', value: true });
+  await page.screenshot({ path: '/tmp/ai-pair-codex-settings-360.png' });
+  await page.keyboard.press('Escape');
+  await expect(start).toBeVisible();
+  await post({ type: 'hostedEnabled', value: false });
+  await post({ type: 'canStartHosted', value: false });
+  await expect(start).toBeHidden();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(checkbox).not.toBeChecked();
+});
