@@ -1,7 +1,11 @@
 {
   "version": 1,
   "bundleId": "0ded5bcb-a6f0-47d4-a3b0-468f4a47c302",
-  "revision": { "number": 7, "updatedAt": "2026-11-25T03:16:31.701Z", "summary": "Scoped Facepalm settings results and passive recheck" },
+  "revision": {
+    "number": 8,
+    "updatedAt": "2026-12-07T00:00:00.000Z",
+    "summary": "Local output mute observation and independently owned speech pause"
+  },
   "diagrams": [
     {
       "id": "overview",
@@ -60,7 +64,7 @@
           },
           {
             "id": "speech",
-            "label": "Speech Service\nSynthesizes narration, tracks readiness",
+            "label": "Speech Service\nReadiness and independent pause reasons",
             "step": 8,
             "files": ["packages/vscode/src/speech_service.ts", "packages/vscode/src/speech_lifecycle.ts"],
             "group": "audio",
@@ -3360,6 +3364,20 @@
             ],
             "x": 2902,
             "y": 20
+          },
+          {
+            "id": "output-mute",
+            "label": "Output Mute Control and Monitor (local route generation)",
+            "files": [
+              "packages/audio-native/src/output_mute_control.ts",
+              "packages/audio-native/src/output_mute_factory.ts",
+              "packages/audio-native/src/output_mute_monitor.ts",
+              "packages/audio-native/src/linux_mute_watcher.ts",
+              "packages/audio-native/src/linux_output_mute.ts",
+              "packages/audio-native/src/macos_mute_watcher.ts"
+            ],
+            "x": 3350,
+            "y": 20
           }
         ],
         "edges": [
@@ -3370,6 +3388,13 @@
           { "from": "speech", "to": "output", "label": "prepare: reserve audio route before provider call" },
           { "from": "output", "to": "adapter", "label": "admit owner and output choice" },
           { "from": "adapter", "to": "output", "label": "audio route lease" },
+          { "from": "output", "to": "output-mute", "label": "observe exact admitted device; own watcher/query until close" },
+          {
+            "from": "output-mute",
+            "to": "speech",
+            "label": "initial mute observation gates synthesis; later changes set independent pause"
+          },
+          { "from": "speech", "to": "speech", "label": "resume only when mute and caller-owned pauses are clear" },
           { "from": "speech", "to": "provider", "label": "synthesize each sentence part" },
           { "from": "provider", "to": "speech", "label": "WAV audio" },
           { "from": "speech", "to": "speech", "label": "adjust tempo for listening speed" },
@@ -3379,7 +3404,8 @@
           { "from": "helper", "to": "adapter", "label": "started, ended or failed events" },
           { "from": "adapter", "to": "output", "label": "ordered audio events per part" },
           { "from": "output", "to": "narr", "label": "playback outcome via SpeechService" },
-          { "from": "narr", "to": "ws", "label": "terminal acknowledgement (ended, canceled or failed)" }
+          { "from": "narr", "to": "ws", "label": "terminal acknowledgement (ended, canceled or failed)" },
+          { "from": "output", "to": "output-mute", "label": "invalidate route generation and retire observation child" }
         ],
         "groups": [],
         "comments": {}

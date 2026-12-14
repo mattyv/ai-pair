@@ -100,6 +100,7 @@ vi.mock('../../audio-native/src/factory', () => ({
       fake.owner = owner;
       return Promise.resolve('lease');
     },
+    route: () => 'fixture-output',
     play: () => {
       const owner = fake.owner;
       if (owner !== undefined) {
@@ -120,6 +121,9 @@ vi.mock('../../audio-native/src/factory', () => ({
       return { dispose: () => {} };
     },
   }),
+}));
+vi.mock('../../audio-native/src/output_mute_factory', () => ({
+  createOutputMuteControl: () => Promise.resolve(undefined),
 }));
 vi.mock('node:worker_threads', async () => {
   const { encodeTempoWav } = await vi.importActual<typeof import('../../vscode/src/speech_tempo_pcm')>('../../vscode/src/speech_tempo_pcm');

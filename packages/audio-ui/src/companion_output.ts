@@ -18,6 +18,8 @@ export interface CompanionOutputOptions {
   event: (event: SpeechAudioEvent) => void;
   status: SpeechOutput['status'];
   localDiagnostic?: SpeechOutput['localDiagnostic'];
+  monitor?: (route: string | undefined, id: number) => Promise<void>;
+  monitorFinished?: (id: number) => void;
 }
 
 interface Request {
@@ -28,6 +30,7 @@ interface Request {
   lease?: AudioLease;
   playing: boolean;
   nextPart: number;
+  monitorActive: boolean;
   part?: number;
 }
 
@@ -54,6 +57,7 @@ export class CompanionOutput implements SpeechOutput {
       sequence: 0,
       playing: false,
       nextPart: 0,
+      monitorActive: false,
     };
     this.current = request;
     try {
@@ -64,6 +68,17 @@ export class CompanionOutput implements SpeechOutput {
         return false;
       }
       request.lease = lease;
+      const route = this.options.adapter.route(lease);
+      if (route === undefined) {
+        await this.retire(request);
+        return false;
+      }
+      request.monitorActive = true;
+      await this.options.monitor?.(route, id);
+      if (request.canceled || this.current !== request) {
+        await this.retire(request);
+        return false;
+      }
       return true;
     } catch {
       await this.retire(request);
@@ -92,6 +107,7 @@ export class CompanionOutput implements SpeechOutput {
     void this.options.adapter.play(request.lease, wav, part).catch(() => {
       if (this.current !== request || request.canceled || request.part !== part) return;
       request.canceled = true;
+      this.finishMonitor(request);
       this.notify({ id, pageId: request.owner.pageEpoch, event: 'failed', part });
       void this.retire(request);
     });
@@ -104,6 +120,7 @@ export class CompanionOutput implements SpeechOutput {
     if (request === undefined || request.id !== id || request.owner.pageEpoch !== pageId) return;
     if (action === 'stop') {
       request.canceled = true;
+      this.finishMonitor(request);
       if (request.lease !== undefined) void this.retire(request);
       else void this.options.adapter.stop(request.owner).catch(() => {});
     } else if (!request.canceled) {
@@ -122,6 +139,7 @@ export class CompanionOutput implements SpeechOutput {
     const request = this.current;
     if (request === undefined) return;
     request.canceled = true;
+    this.finishMonitor(request);
     await this.options.adapter.stop(request.owner);
     if (request.lease !== undefined && this.current === request) this.current = undefined;
   }
@@ -164,6 +182,7 @@ export class CompanionOutput implements SpeechOutput {
       request.nextPart = event.part + 1;
     } else if (event.type !== 'started') {
       request.canceled = true;
+      this.finishMonitor(request);
     }
     this.notify({
       id: request.id,
@@ -183,8 +202,19 @@ export class CompanionOutput implements SpeechOutput {
     }
   }
 
+  private finishMonitor(request: Request): void {
+    if (!request.monitorActive) return;
+    request.monitorActive = false;
+    try {
+      this.options.monitorFinished?.(request.id);
+    } catch {
+      /* Cleanup continues after observer failure. */
+    }
+  }
+
   /** Keeps the slot closed until the adapter confirms physical retirement. */
   private async retire(request: Request): Promise<void> {
+    this.finishMonitor(request);
     try {
       // specs/LocalAudioOwnership.tla, ChildExit: a terminal outcome alone does not release ownership.
       await this.options.adapter.stop(request.owner);

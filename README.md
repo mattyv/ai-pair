@@ -177,6 +177,12 @@ playback requires `pw-play`, `pw-dump`, and `setpriv`; native playback helpers
 ship for macOS and Windows. Device availability and audible output depend on the
 local environment.
 
+On native Linux and macOS outputs, speech pauses when its selected output is
+muted or set to zero volume and resumes automatically when unmuted. Manual
+pauses remain in place. Set `aiPair.speech.pauseOnOutputMute` to false to turn
+this off. Windows and browser fallback do not support mute detection. An
+unavailable initial mute check leaves normal playback enabled.
+
 **Listening speed** adjusts local playback without changing pitch, separately
 from a provider's synthesis speed and from code and reading pace. It applies to
 the next narration or preview and makes no additional provider request. Rates
@@ -508,6 +514,7 @@ and the reply box at the bottom. Your choice is saved across reloads.
 | Setting | |
 |---|---|
 | `aiPair.pauseOnScroll` | Pause when scrolling the followed target out of view (default on); also available in Pair Settings under Playback. Switching files can still pause playback. |
+| `aiPair.speech.pauseOnOutputMute` | Pause speech on native Linux/macOS output mute or zero volume, then resume automatically (default on). Other pause reasons remain independent. |
 | `aiPair.showTerminalsAutomatically` | Show Pair command terminals automatically (default off); also available in Pair Settings. |
 | `aiPair.codePlayback` | `typing` (default), `lines`, or `blocks`; also in the code display dropdown and Settings. Applies to the next typing action. |
 | `aiPair.chatOrder` | `newestFirst` (default) or `oldestFirst`; also available in the Pair panel settings. |

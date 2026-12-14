@@ -2,7 +2,7 @@
   "name": "ai-pair",
   "displayName": "AI Pair",
   "description": "Pair program with an AI agent: a second cursor that types at a human pace and narrates what it's doing.",
-  "version": "0.58.1",
+  "version": "0.59.0",
   "publisher": "mattyv",
   "author": {
     "name": "mattyv"
@@ -229,6 +229,12 @@
           "default": false,
           "description": "Speak only narration explicitly selected by the agent.",
           "scope": "application"
+        },
+        "aiPair.speech.pauseOnOutputMute": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Pause speech when the selected output is muted or has zero volume."
         },
         "aiPair.speech.provider": {
           "type": "string",

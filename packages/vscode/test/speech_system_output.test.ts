@@ -18,6 +18,7 @@ function fakeAdapter() {
     ),
     list: vi.fn<AudioAdapter['list']>(() => Promise.resolve([])),
     admit: vi.fn<AudioAdapter['admit']>(() => Promise.resolve(lease)),
+    route: vi.fn<AudioAdapter['route']>(() => 'output-1'),
     play: vi.fn<AudioAdapter['play']>(() => Promise.resolve()),
     pause: vi.fn<AudioAdapter['pause']>(() => Promise.resolve()),
     resume: vi.fn<AudioAdapter['resume']>(() => Promise.resolve()),
@@ -44,6 +45,53 @@ afterEach(() => {
 });
 
 describe('SystemOutputDriver', () => {
+  it('reserves and exposes the captured route, then plays the same lease without readmission', async () => {
+    const h = fakeAdapter();
+    const driver = new SystemOutputDriver(h.adapter);
+    expect(await driver.prepare(vi.fn<(...args: unknown[]) => void>())).toBe('output-1');
+    expect(driver.available()).toBe(false);
+    expect(h.adapter.play).not.toHaveBeenCalled();
+    expect(driver.playPrepared(new Uint8Array(44))).toBe(true);
+    await settle();
+    expect(h.adapter.admit).toHaveBeenCalledOnce();
+    expect(h.adapter.play).toHaveBeenCalledWith(h.lease, expect.any(Uint8Array));
+  });
+
+  it('keeps a canceled admission reserved until its lease is retired and never plays it', async () => {
+    const h = fakeAdapter();
+    const admitting = Promise.withResolvers<AudioLease>();
+    h.adapter.admit.mockReturnValueOnce(admitting.promise);
+    const driver = new SystemOutputDriver(h.adapter);
+    const prepared = driver.prepare(vi.fn<(...args: unknown[]) => void>());
+    driver.control('stop');
+    expect(driver.available()).toBe(false);
+    expect(h.adapter.stop).toHaveBeenCalledOnce();
+    admitting.resolve(h.lease);
+    expect(await prepared).toBeUndefined();
+    expect(h.adapter.play).not.toHaveBeenCalled();
+    expect(h.adapter.stop).toHaveBeenCalledTimes(2);
+    expect(driver.available()).toBe(false);
+    h.stopped.resolve();
+    await settle();
+    expect(driver.available()).toBe(true);
+  });
+
+  it('holds prepared playback while paused during admission until resume', async () => {
+    const h = fakeAdapter();
+    const admitting = Promise.withResolvers<AudioLease>();
+    h.adapter.admit.mockReturnValueOnce(admitting.promise);
+    const driver = new SystemOutputDriver(h.adapter);
+    const prepared = driver.prepare(vi.fn<(...args: unknown[]) => void>());
+    driver.control('pause');
+    admitting.resolve(h.lease);
+    expect(await prepared).toBe('output-1');
+    expect(driver.playPrepared(new Uint8Array(44))).toBe(true);
+    expect(h.adapter.play).not.toHaveBeenCalled();
+    driver.control('resume');
+    await settle();
+    expect(h.adapter.play).toHaveBeenCalledOnce();
+  });
+
   it('reports support only when the helper has a default output, and never throws', async () => {
     const h = fakeAdapter();
     const driver = new SystemOutputDriver(h.adapter);
@@ -88,7 +136,6 @@ describe('SystemOutputDriver', () => {
   it('reports a failed admission, a failed play, or a helper failure as failed', async () => {
     const h = fakeAdapter();
     h.stopped.resolve();
-    h.adapter.stop.mockRejectedValue(new Error('already gone'));
     const driver = new SystemOutputDriver(h.adapter);
     const events: string[] = [];
     h.adapter.admit.mockRejectedValueOnce(new Error('no default'));
@@ -138,6 +185,16 @@ describe('SystemOutputDriver', () => {
     expect(driver.available()).toBe(true);
   });
 
+  it('retains ownership if stopping fails', async () => {
+    const h = fakeAdapter();
+    h.adapter.stop.mockRejectedValueOnce(new Error('not retired'));
+    const driver = new SystemOutputDriver(h.adapter);
+    expect(await driver.prepare(vi.fn<(...args: unknown[]) => void>())).toBe('output-1');
+    driver.control('stop');
+    await settle();
+    expect(driver.available()).toBe(false);
+  });
+
   it('reports one failure when the helper fails and its play request then rejects too', async () => {
     const h = fakeAdapter();
     const playing = Promise.withResolvers<void>();
@@ -185,4 +242,74 @@ it('creates a driver on a local macOS or Linux desktop only (#84)', () => {
   expect(createLocalAudioAdapter).not.toHaveBeenCalled();
   const local = systemOutputDriver('/ext', /* localDesktop= */ true);
   expect(local).toEqual(['darwin', 'linux'].includes(process.platform) ? expect.any(SystemOutputDriver) : undefined);
+});
+
+it('fails a missing captured route and holds its reservation until stop completes', async () => {
+  const h = fakeAdapter();
+  h.adapter.route.mockReturnValue(undefined);
+  const callback = vi.fn<(...args: unknown[]) => void>();
+  const driver = new SystemOutputDriver(h.adapter);
+  expect(await driver.prepare(callback)).toBeUndefined();
+  expect(driver.available()).toBe(false);
+  h.stopped.resolve();
+  await settle();
+  expect(callback).toHaveBeenCalledWith('failed');
+  expect(driver.available()).toBe(true);
+});
+
+it('retires a canceled admission that rejects and refuses duplicate playback', async () => {
+  const h = fakeAdapter();
+  const admission = Promise.withResolvers<AudioLease>();
+  h.adapter.admit.mockReturnValueOnce(admission.promise);
+  const driver = new SystemOutputDriver(h.adapter);
+  expect(driver.playPrepared(new Uint8Array(44))).toBe(false);
+  const pending = driver.prepare(vi.fn<(...args: unknown[]) => void>());
+  expect(await driver.prepare(vi.fn<(...args: unknown[]) => void>())).toBeUndefined();
+  driver.control('resume');
+  driver.control('stop');
+  admission.reject(new Error('canceled'));
+  expect(await pending).toBeUndefined();
+  expect(h.adapter.stop).toHaveBeenCalledTimes(2);
+  h.stopped.resolve();
+  await settle();
+  expect(await driver.prepare(vi.fn<(...args: unknown[]) => void>())).toBe('output-1');
+  expect(driver.playPrepared(new Uint8Array(44))).toBe(true);
+  expect(driver.playPrepared(new Uint8Array(44))).toBe(false);
+});
+
+it('tolerates cancellation and resume requests rejected by the adapter', async () => {
+  const h = fakeAdapter();
+  const admission = Promise.withResolvers<AudioLease>();
+  h.adapter.admit.mockReturnValueOnce(admission.promise);
+  h.adapter.stop.mockRejectedValueOnce(new Error('cancel failed'));
+  const driver = new SystemOutputDriver(h.adapter);
+  const pending = driver.prepare(vi.fn<(...args: unknown[]) => void>());
+  driver.control('stop');
+  admission.reject(new Error('admission canceled'));
+  await pending;
+  h.stopped.resolve();
+  await settle();
+  expect(await driver.prepare(vi.fn<(...args: unknown[]) => void>())).toBe('output-1');
+  expect(driver.playPrepared(new Uint8Array(44))).toBe(true);
+  h.adapter.resume.mockRejectedValueOnce(new Error('already ended'));
+  driver.control('resume');
+  await settle();
+  expect(h.adapter.resume).toHaveBeenCalledOnce();
+});
+
+it('ignores a second retirement completion after canceled playback rejects', async () => {
+  const h = fakeAdapter();
+  const playing = Promise.withResolvers<void>();
+  h.adapter.play.mockReturnValueOnce(playing.promise);
+  const driver = new SystemOutputDriver(h.adapter);
+  expect(await driver.prepare(vi.fn<(...args: unknown[]) => void>())).toBe('output-1');
+  expect(driver.playPrepared(new Uint8Array(44))).toBe(true);
+  driver.control('stop');
+  playing.reject(new Error('canceled while rechecking route'));
+  await settle();
+  expect(h.adapter.stop).toHaveBeenCalledTimes(2);
+  expect(driver.available()).toBe(false);
+  h.stopped.resolve();
+  await settle();
+  expect(driver.available()).toBe(true);
 });

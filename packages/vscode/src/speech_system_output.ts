@@ -1,5 +1,5 @@
 import { createLocalAudioAdapter } from '../../audio-native/src/factory';
-import type { AudioAdapter, AudioEvent, AudioOwner } from '../../audio-native/src';
+import type { AudioAdapter, AudioEvent, AudioLease, AudioOwner } from '../../audio-native/src';
 import type { NativeDriver } from './speech_output_router';
 
 type Outcome = 'started' | 'ended' | 'failed';
@@ -8,6 +8,11 @@ interface Job {
   callback(event: Outcome): void;
   stopped: boolean;
   terminal: boolean;
+  admitting: boolean;
+  paused: boolean;
+  lease?: AudioLease;
+  wav?: Uint8Array;
+  playing: boolean;
 }
 
 /**
@@ -43,27 +48,70 @@ export class SystemOutputDriver implements NativeDriver {
     return this.job === undefined;
   }
 
-  /** Starts one job on the system default; its name is unused. */
-  play(name: string, wav: Uint8Array, callback: Job['callback']): boolean {
-    void name;
-    if (this.job !== undefined) return false;
+  /** Reserves the default output and returns the concrete route captured by admission. */
+  async prepare(callback: Job['callback']): Promise<string | undefined> {
+    if (this.job !== undefined) return undefined;
     this.count++;
     const job: Job = {
       owner: { connectionEpoch: 'legacy', jobId: String(this.count), pageEpoch: 0 },
       callback,
       stopped: false,
       terminal: false,
+      admitting: true,
+      paused: false,
+      playing: false,
     };
     this.job = job;
-    // specs/AudioOutput.tla, Reserve("sys") and Start: admit the default, then open it.
-    void this.adapter
-      .admit(job.owner, { kind: 'default' })
-      .then(async (lease) => {
-        await this.adapter.play(lease, wav);
-      })
-      .catch(() => {
+    try {
+      // specs/AudioOutput.tla, Reserve("sys"): admission captures one default route.
+      const lease = await this.adapter.admit(job.owner, { kind: 'default' });
+      job.admitting = false;
+      if (job.stopped) {
+        this.retire(job);
+        return undefined;
+      }
+      const route = this.adapter.route(lease);
+      if (route === undefined) {
         this.finish(job, 'failed');
-      });
+        return undefined;
+      }
+      job.lease = lease;
+      return route;
+    } catch {
+      job.admitting = false;
+      if (job.stopped) this.retire(job);
+      else this.finish(job, 'failed');
+      return undefined;
+    }
+  }
+
+  /** Starts playback on the exact route reserved by prepare. */
+  playPrepared(wav: Uint8Array): boolean {
+    const job = this.job;
+    if (job === undefined || job.stopped || job.terminal || job.lease === undefined || job.wav !== undefined) return false;
+    job.wav = wav;
+    if (!job.paused) this.start(job);
+    return true;
+  }
+
+  private start(job: Job): void {
+    if (job.playing || job.stopped || job.terminal || job.lease === undefined || job.wav === undefined) return;
+    job.playing = true;
+    // specs/AudioOutput.tla, Start: use the lease admitted for this job.
+    void this.adapter.play(job.lease, job.wav).catch(() => {
+      this.finish(job, 'failed');
+    });
+  }
+
+  /** Starts one job on the system default; its name is unused. */
+  play(name: string, wav: Uint8Array, callback: Job['callback']): boolean {
+    void name;
+    if (this.job !== undefined) return false;
+    const preparing = this.prepare(callback);
+    const job = this.job;
+    void preparing.then((route) => {
+      if (route !== undefined && this.job === job) this.playPrepared(wav);
+    });
     return true;
   }
 
@@ -73,9 +121,15 @@ export class SystemOutputDriver implements NativeDriver {
     if (job === undefined || job.stopped) return;
     if (action === 'stop') {
       job.stopped = true;
-      this.retire(job);
+      if (job.admitting) void this.adapter.stop(job.owner).catch(() => {});
+      else if (!job.terminal) this.retire(job);
+    } else if (action === 'pause') {
+      job.paused = true;
+      if (job.playing) void this.adapter.pause(job.owner).catch(() => {});
     } else {
-      void this.adapter[action](job.owner).catch(() => {});
+      job.paused = false;
+      if (job.playing) void this.adapter.resume(job.owner).catch(() => {});
+      else this.start(job);
     }
   }
 
@@ -96,11 +150,11 @@ export class SystemOutputDriver implements NativeDriver {
   private retire(job: Job, outcome?: Exclude<Outcome, 'started'>): void {
     void this.adapter
       .stop(job.owner)
-      .catch(() => {})
       .then(() => {
         if (this.job === job) this.job = undefined;
         if (outcome !== undefined && !job.stopped) job.callback(outcome);
-      });
+      })
+      .catch(() => {});
   }
 }
 

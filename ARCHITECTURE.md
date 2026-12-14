@@ -153,6 +153,15 @@ worker's responses separate from earlier output.
     when the macOS helper does not verify against its packaged digest manifest,
     or Linux has no usable PipeWire default sink. Over a remote connection the
     extension host is the remote machine, so this route is never used there.
+    Output-mute observation runs in the local playback host, against the exact
+    device admitted for the speech job. Linux uses bounded serialized PipeWire
+    queries and macOS uses CoreAudio property listeners in the packaged helper.
+    The speech service combines the observed mute reason with caller-owned
+    pauses; only their combined transition controls playback and its watchdog.
+    Observation gates initial speech, retains a known mute across transient
+    errors, and ignores callbacks from superseded routes. Browser fallback and
+    Windows do not supply mute observations. The monitor owns and retires its
+    child process independently of the retained playback lease.
     The legacy router waits for matching
     browser retirement or actual page disposal, and retains native process
     ownership until close. Page replacement and interruption invalidate the

@@ -1,8 +1,13 @@
+/* oxlint-disable typescript/unbound-method -- These collaborators are receiver-independent Vitest mocks. */
 // The extension's wiring on its own (#176): what activate makes, the commands and settings it registers, and the
 // Api it hands the integration test. Solitary: vscode, node:os, core's Bridge and Controller, and every module of
 // the extension it builds on are fakes, so a test says what each answers and sees what activate asked of it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mock } from 'vitest-mock-extended';
+import { createOutputMuteControl } from '../../audio-native/src/output_mute_factory';
+import type { OutputMuteControl } from '../../audio-native/src/output_mute_control';
+vi.mock('../../audio-native/src/output_mute_factory', () => ({ createOutputMuteControl: vi.fn().mockResolvedValue(undefined) }));
 const tempoPaths = vi.hoisted(() => [] as string[]);
 const facepalmFake = vi.hoisted(() => {
   class Client {
@@ -261,6 +266,7 @@ const fakes = vi.hoisted(() => {
   }
 
   class FakeSpeech {
+    readonly setOutputMuted = vi.fn<(muted: boolean) => void>();
     readonly configureNarrationContext = vi.fn();
     readonly setNarrationSession = vi.fn();
     readonly prepare = vi.fn();
@@ -2452,6 +2458,68 @@ it('routes speech through the output router and invalidates it before a preferen
   expect(speech.cancel).toHaveBeenCalledOnce();
   expect(router.invalidate).toHaveBeenCalledOnce();
   expect(h.panel.wiring.speech.outputReady()).toBe(true);
+});
+
+it('wires mute observations and route retirement to the current speech owner', async () => {
+  const control = mock<OutputMuteControl>();
+  vi.mocked(createOutputMuteControl).mockResolvedValueOnce(control);
+  activated();
+  const speech = last(fakes.made.speech);
+  const router = last(fakes.made.routers);
+  const callback = vi.mocked(createOutputMuteControl).mock.lastCall?.[1];
+  expect(callback).toBeDefined();
+  callback?.(true);
+  expect(speech.setOutputMuted).toHaveBeenCalledWith(true);
+  await router.options.monitor?.('sink-1', 1);
+  expect(control.setEnabled).toHaveBeenCalledWith(true);
+  expect(control.select).toHaveBeenCalledWith('sink-1');
+  router.options.monitorFinished?.(2);
+  await Promise.resolve();
+  expect(control.suspend).not.toHaveBeenCalled();
+  router.options.monitorFinished?.(1);
+  await Promise.resolve();
+  expect(control.suspend).toHaveBeenCalledOnce();
+  await router.options.monitor?.(undefined, 3);
+  expect(control.clear).toHaveBeenCalledOnce();
+  await deactivate();
+  callback?.(false);
+  expect(speech.setOutputMuted).toHaveBeenCalledOnce();
+  expect(control.dispose).toHaveBeenCalledOnce();
+});
+
+it('ignores obsolete monitor requests and retirements while mute control starts', async () => {
+  const control = mock<OutputMuteControl>();
+  const pendingControl = Promise.withResolvers<OutputMuteControl>();
+  vi.mocked(createOutputMuteControl).mockReturnValueOnce(pendingControl.promise);
+  activated();
+  const router = last(fakes.made.routers);
+  const first = router.options.monitor?.('old', 1);
+  router.options.monitorFinished?.(1);
+  const second = router.options.monitor?.('new', 2);
+  pendingControl.resolve(control);
+  await Promise.all([first, second]);
+  expect(control.select).toHaveBeenCalledOnce();
+  expect(control.select).toHaveBeenCalledWith('new');
+  expect(control.suspend).not.toHaveBeenCalled();
+  await deactivate();
+});
+
+it('does not monitor when the local mute control is unavailable', async () => {
+  activated();
+  const router = last(fakes.made.routers);
+  await expect(router.options.monitor?.('sink', 1)).resolves.toBeUndefined();
+  router.options.monitorFinished?.(1);
+  await Promise.resolve();
+  await deactivate();
+});
+
+it('ignores a pending mute setting update after shutdown begins', async () => {
+  const control = mock<OutputMuteControl>();
+  vi.mocked(createOutputMuteControl).mockResolvedValueOnce(control);
+  activated();
+  changed('speech');
+  await deactivate();
+  expect(control.setEnabled).not.toHaveBeenCalled();
 });
 
 it('never discovers native outputs on a remote host', async () => {

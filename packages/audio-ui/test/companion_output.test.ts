@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/unbound-method -- These collaborators are receiver-independent Vitest mocks. */
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { AudioAdapter, AudioEvent, AudioLease, AudioOwner } from '../../audio-native/src';
@@ -7,6 +8,8 @@ function fixture(
   page: () => number | undefined = () => 4,
   ready: () => boolean = () => true,
   localDiagnostic?: import('../../vscode/src/speech_service').SpeechOutput['localDiagnostic'],
+  monitor?: (route: string | undefined, id: number) => Promise<void>,
+  monitorFinished?: (id: number) => void,
 ) {
   const listener: { current: (event: AudioEvent) => void } = { current: vi.fn<(event: AudioEvent) => void>() };
   const lease = mock<AudioLease>();
@@ -18,6 +21,7 @@ function fixture(
     capabilities: vi.fn(),
     list: vi.fn(),
     admit,
+    route: vi.fn().mockReturnValue('a'),
     play,
     pause,
     resume: vi.fn().mockResolvedValue(undefined),
@@ -35,10 +39,13 @@ function fixture(
     choice: () => ({ kind: 'device', id: 'selected' }),
     ready,
     localDiagnostic,
+    monitor,
+    monitorFinished,
     event,
     status: vi.fn<import('../../vscode/src/speech_service').SpeechOutput['status']>(),
   });
   return {
+    adapter,
     admit,
     play,
     stop,
@@ -52,6 +59,16 @@ function fixture(
 }
 
 describe('companion audio output', () => {
+  it('observes the admitted route before admitting synthesis', async () => {
+    const observation = Promise.withResolvers<void>();
+    const monitor = vi.fn(() => observation.promise);
+    const { output } = fixture(undefined, undefined, undefined, monitor);
+    const ready = output.prepare(7);
+    await Promise.resolve();
+    expect(monitor).toHaveBeenCalledWith('a', 7);
+    observation.resolve();
+    expect(await ready).toBe(true);
+  });
   it('reserves the chosen route before play and forwards matching terminal events', async () => {
     const { admit, play, output, event, send } = fixture();
     expect(await output.prepare(7)).toBe(true);
@@ -306,4 +323,41 @@ describe('companion audio output', () => {
     const withoutSink = fixture();
     withoutSink.output.localDiagnostic?.('ready');
   });
+});
+
+it('finishes only the canceled monitor once and ignores stale cancellation', async () => {
+  const monitor = vi.fn(() => Promise.resolve());
+  const finished = vi.fn<(id: number) => void>();
+  const { output } = fixture(undefined, undefined, undefined, monitor, finished);
+  expect(await output.prepare(7)).toBe(true);
+  output.cancel(8);
+  expect(finished).not.toHaveBeenCalled();
+  output.cancel(7);
+  output.cancel(7);
+  expect(finished.mock.calls).toEqual([[7]]);
+});
+
+it('retires an admission whose captured route is unavailable', async () => {
+  const { output, adapter, stop } = fixture();
+  vi.mocked(adapter.route).mockReturnValueOnce(undefined);
+  expect(await output.prepare(9)).toBe(false);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(output.play(9, new Uint8Array(44))).toBeUndefined();
+});
+
+it('retires a canceled reservation when its monitor completes late', async () => {
+  const monitored = Promise.withResolvers<void>();
+  const monitor = vi.fn(() => monitored.promise);
+  const finished = vi.fn<(id: number) => void>();
+  const { output, stop } = fixture(undefined, undefined, undefined, monitor, finished);
+  const pending = output.prepare(9);
+  await vi.waitFor(() => {
+    expect(monitor).toHaveBeenCalledOnce();
+  });
+  output.cancel(9);
+  monitored.resolve();
+  expect(await pending).toBe(false);
+  expect(stop).toHaveBeenCalledTimes(2);
+  expect(finished.mock.calls).toEqual([[9]]);
+  expect(output.play(9, new Uint8Array(44))).toBeUndefined();
 });

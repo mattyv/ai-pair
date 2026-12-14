@@ -34901,7 +34901,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                 },
                 {
                   id: "speech",
-                  label: "Speech Service\nSynthesizes narration, tracks readiness",
+                  label: "Speech Service\nReadiness and independent pause reasons",
                   step: 8,
                   files: ["packages/vscode/src/speech_service.ts", "packages/vscode/src/speech_lifecycle.ts"],
                   group: "audio",
@@ -38222,6 +38222,20 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 2902,
                   y: 20,
                 },
+                {
+                  id: "output-mute",
+                  label: "Output Mute Control and Monitor (local route generation)",
+                  files: [
+                    "packages/audio-native/src/output_mute_control.ts",
+                    "packages/audio-native/src/output_mute_factory.ts",
+                    "packages/audio-native/src/output_mute_monitor.ts",
+                    "packages/audio-native/src/linux_mute_watcher.ts",
+                    "packages/audio-native/src/linux_output_mute.ts",
+                    "packages/audio-native/src/macos_mute_watcher.ts",
+                  ],
+                  x: 3350,
+                  y: 20,
+                },
               ],
               edges: [
                 { from: "agent", to: "ws", label: "say action with speech enabled becomes a spoken unit" },
@@ -38231,6 +38245,13 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                 { from: "speech", to: "output", label: "prepare: reserve audio route before provider call" },
                 { from: "output", to: "adapter", label: "admit owner and output choice" },
                 { from: "adapter", to: "output", label: "audio route lease" },
+                { from: "output", to: "output-mute", label: "observe exact admitted device; own watcher/query until close" },
+                {
+                  from: "output-mute",
+                  to: "speech",
+                  label: "initial mute observation gates synthesis; later changes set independent pause",
+                },
+                { from: "speech", to: "speech", label: "resume only when mute and caller-owned pauses are clear" },
                 { from: "speech", to: "provider", label: "synthesize each sentence part" },
                 { from: "provider", to: "speech", label: "WAV audio" },
                 { from: "speech", to: "speech", label: "adjust tempo for listening speed" },
@@ -38241,6 +38262,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                 { from: "adapter", to: "output", label: "ordered audio events per part" },
                 { from: "output", to: "narr", label: "playback outcome via SpeechService" },
                 { from: "narr", to: "ws", label: "terminal acknowledgement (ended, canceled or failed)" },
+                { from: "output", to: "output-mute", label: "invalidate route generation and retire observation child" },
               ],
               groups: [],
               comments: {},
@@ -40612,7 +40634,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
             },
             {
               id: "speech",
-              label: "Speech Service\nSynthesizes narration, tracks readiness",
+              label: "Speech Service\nReadiness and independent pause reasons",
               step: 8,
               files: ["packages/vscode/src/speech_service.ts", "packages/vscode/src/speech_lifecycle.ts"],
               group: "audio",
@@ -40621,7 +40643,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
             },
             {
               id: "companion",
-              label: "Audio Companion\nOwns playback lease and frames",
+              label: "Local UI Companion\nHosts panel, audio and Facepalm",
               step: 9,
               files: [
                 "packages/audio-ui/src/extension.ts",
@@ -40923,7 +40945,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                 },
                 {
                   id: "speech",
-                  label: "Speech Service\nSynthesizes narration, tracks readiness",
+                  label: "Speech Service\nReadiness and independent pause reasons",
                   step: 8,
                   files: ["packages/vscode/src/speech_service.ts", "packages/vscode/src/speech_lifecycle.ts"],
                   group: "audio",
@@ -40932,7 +40954,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                 },
                 {
                   id: "companion",
-                  label: "Audio Companion\nOwns playback lease and frames",
+                  label: "Local UI Companion\nHosts panel, audio and Facepalm",
                   step: 9,
                   files: [
                     "packages/audio-ui/src/extension.ts",
