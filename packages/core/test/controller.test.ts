@@ -2070,8 +2070,8 @@ describe('message receipts (#117)', () => {
     h.controller.revive(saved);
     await h.controller.start();
     h.controller.userMessage('New message.');
-    const report = await h.controller.listen();
-    h.controller.restore(report);
+    const restoredReport = await h.controller.listen();
+    h.controller.restore(restoredReport);
     expect(posted(h).findLast((e) => e.type === 'receipt')).toEqual({ type: 'receipt', ids: [2], received: false });
   });
 
