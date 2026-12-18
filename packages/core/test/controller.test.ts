@@ -2060,6 +2060,21 @@ describe('message receipts (#117)', () => {
     expect(posted(h).filter((e) => e.type === 'receipt')).toEqual([{ type: 'receipt', ids: [1], received: true }]);
   });
 
+  it('Reload: keeps receipt identities already allocated by the same controller', async () => {
+    const h = await started();
+    const saved = h.controller.saved;
+    if (saved === undefined) throw new Error('Missing saved session');
+    h.controller.userMessage('May have been seen.');
+    h.controller.restore(await h.controller.listen(), /* mayRepeat= */ true);
+    await h.controller.end();
+    h.controller.revive(saved);
+    await h.controller.start();
+    h.controller.userMessage('New message.');
+    const report = await h.controller.listen();
+    h.controller.restore(report);
+    expect(posted(h).findLast((e) => e.type === 'receipt')).toEqual({ type: 'receipt', ids: [2], received: false });
+  });
+
   it('Reload: saves the next receipt and never reuses one after a reload', async () => {
     const h = await started();
     h.controller.userMessage('Kept.');

@@ -625,10 +625,12 @@ export class Controller {
     // A receipt is never reused, or a new message would share an old one's bubble; the spec does not model ids.
     const savedReceipt = saved.nextReceipt;
     const pendingReceipt = Math.max(0, ...receiptsOf(saved.events)) + 1;
-    this.nextReceipt =
+    this.nextReceipt = Math.max(
+      this.nextReceipt,
       typeof savedReceipt === 'number' && Number.isSafeInteger(savedReceipt) && savedReceipt >= pendingReceipt
         ? savedReceipt
-        : pendingReceipt;
+        : pendingReceipt,
+    );
     // specs/Resume.tla, `ReloadWindow`: the replayed history may end with the session live (#138).
     this.panel.post({ type: 'session', active: true, task: session.task, suspended: true });
     this.panel.post({ type: 'attention', state: 'none' });

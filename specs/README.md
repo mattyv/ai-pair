@@ -3541,6 +3541,11 @@ later report put back unseen does not make it wait again. TLC checked two
 messages, two put-back reports and one disconnect: 348 distinct states, safety
 and liveness holding, with fair `Flush`, `Report`, `Take` and `Reconnect`.
 
+The model assumes distinct message identities; it does not model receipt ID
+allocation or revival of an older snapshot in the same controller. The
+controller preserves its in-memory allocation high-water mark across revival,
+covered by the receipt identity regression test.
+
 The receipt travels in the agent-facing event schema, because a report the
 relay puts back reaches `restore` through `parseRelayMessage`; a review found
 the schema dropping it, so a put-back report never made its messages wait. The
@@ -3549,7 +3554,7 @@ relay renders only the text, so the agent never sees the receipt.
 | Property | Code test |
 |---|---|
 | `NoFalseReceipt` | `controller.test.ts`: Send, Report, NoFalseReceipt: shows a message waiting until a report carries it, then received; Report: posts no receipt for a report without a message; `webview/panel.test.ts`: Send, Report, RestoreUnseen: shows your message waiting until the agent receives it, and waiting again if put back (#117); `integration_message_receipt.ts` |
-| `NoSeenWaiting` | `controller.test.ts`: RestoreUnseen and RestoreRepeat, NoSeenWaiting: only a report the agent never saw makes its messages wait again; NoSeenWaiting, GuardSticky: a message the agent may have seen never waits again, even if a later report is put back unseen; Reload: saves the next receipt and never reuses one after a reload; `protocol/test/wire.test.ts`: keeps the receipts of the messages in a returned report, so a put-back report can make them wait again (#117); `integration_message_receipt.ts` |
+| `NoSeenWaiting` | `controller.test.ts`: RestoreUnseen and RestoreRepeat, NoSeenWaiting: only a report the agent never saw makes its messages wait again; NoSeenWaiting, GuardSticky: a message the agent may have seen never waits again, even if a later report is put back unseen; Reload: saves the next receipt and never reuses one after a reload; Reload: keeps receipt identities already allocated by the same controller; `protocol/test/wire.test.ts`: keeps the receipts of the messages in a returned report, so a put-back report can make them wait again (#117); `integration_message_receipt.ts` |
 | `ReceiptProgress` | `controller.test.ts`: Send: a handback that says something waits for its report; a plain one has no receipt; `integration_message_receipt.ts` |
 | `TypeOK` | `protocol/test/panel_update.test.ts`: bounds the receipts one update carries (#117) |
 
