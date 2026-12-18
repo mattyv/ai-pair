@@ -1032,17 +1032,17 @@ test('Worker output follows the Pair chat order, including live changes', async 
   await post({ type: 'workerOutput', id: 2, text: 'Third' });
   await page.locator('[data-ui=worker-tab]').click();
   const history = page.locator('[data-ui=worker-history]');
-  await expect(history.locator('h2')).toHaveText(['Worker 2', 'Worker 1']);
+  await expect(history.locator('h3')).toHaveText(['Worker 2', 'Worker 1']);
   await expect(history.locator('section').nth(1).locator('p')).toHaveText(['Second', 'First']);
   await post({ type: 'chatOrder', value: 'oldestFirst' });
-  await expect(history.locator('h2')).toHaveText(['Worker 1', 'Worker 2']);
+  await expect(history.locator('h3')).toHaveText(['Worker 1', 'Worker 2']);
   await expect(history.locator('section').first().locator('p')).toHaveText(['First', 'Second']);
   await post({ type: 'workerOutput', id: 2, text: 'Fourth' });
   await post({ type: 'workerOutput', id: 3, text: 'Fifth' });
-  await expect(history.locator('h2')).toHaveText(['Worker 1', 'Worker 2', 'Worker 3']);
+  await expect(history.locator('h3')).toHaveText(['Worker 1', 'Worker 2', 'Worker 3']);
   await expect(history.locator('section').nth(1).locator('p')).toHaveText(['Third', 'Fourth']);
   await post({ type: 'chatOrder', value: 'newestFirst' });
-  await expect(history.locator('h2')).toHaveText(['Worker 3', 'Worker 2', 'Worker 1']);
+  await expect(history.locator('h3')).toHaveText(['Worker 3', 'Worker 2', 'Worker 1']);
   await expect(history.locator('section').nth(1).locator('p')).toHaveText(['Fourth', 'Third']);
 });
 
