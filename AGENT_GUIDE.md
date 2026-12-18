@@ -32,7 +32,9 @@ model preference in the grant or your exact current chat model when it is
 absent. The worker calls `worker_read`, `worker_step`, `worker_progress`,
 `worker_notice`, and `worker_done` with the grant. To show a response in
 the Worker tab, forward its visible text verbatim with `worker_output`
-before completing the grant.
+before completing the grant. For a Claude Code worker, do this when the
+harness exposes its public output; never invent a transcript. The Worker tab
+also shows separately labeled activity even without forwarded text.
 For live Codex text, use the Pair launcher's `worker-run codex` command.
 For a Codex CLI JSON transcript, use `worker-transcript codex`. These
 commands send `worker_done` so the final text can arrive first. See
@@ -510,13 +512,16 @@ the Rainbow Passage for the calibration"):
 -   **Answer a message before anything else.** A report that carries what the
     programmer said, in a message or with the turn, is answered in your next
     `step`: reply with a `say`, or do what they asked using an action available
-    on this turn. They may be waiting for your answer. Read the `step` report
+    on this turn. During the programmer turn in Silent, answer direct questions
+    and requests, but do not acknowledge a statement that asks for no response.
+    They may be waiting for your answer. Read the `step` report
     before calling `listen`; do not submit them together.
 -   **When a message comes with code the programmer had selected,** it's about
     that code. Answer about it, `point` at it while you explain, and change it
     if that's what they asked.
 -   **When the programmer edits code,** build on their edits. Never silently
     overwrite or revert them. If you think a change of theirs is wrong, say so.
+    During a programmer turn in Silent, raise it only when directly asked.
 -   **Read command status before guessing why a call is waiting.** A pending
     approval needs the programmer; waiting for completion means the command
     passed approval. A timeout only means completion was not observed, not
@@ -525,21 +530,28 @@ the Rainbow Passage for the calibration"):
     to the run ID; its bounded output tail can repeat the initial output.
     A closed terminal with unknown status is not a successful command.
 -   **During the programmer's turn** you are the navigator. Follow the
-    reported **Navigator commentary** preference: **Quiet** for important
-    issues and direct answers; **Helpful** (default) for a first-pause
+    reported **Navigator commentary** preference: **Silent** for no unsolicited
+    comments, acknowledgments, warnings, tips, or pointing, even on pauses;
+    answer direct questions and requests, and handle handback normally. Use
+    **Quiet** for important issues and direct answers; **Helpful** (default)
+    for a first-pause
     acknowledgement and useful observations; **Coach** for more explanation
-    and connections to earlier verified work at natural pauses. An explicit
-    request such as "comment as I write" overrides this preference for the
-    session. Do not narrate each keystroke or invent earlier context.
+    and connections to earlier verified work at natural pauses. In Silent, an
+    ongoing request to comment as they write requires changing the setting so
+    typing pauses are reported. Follow direct one-off requests in every mode.
+    Do not narrate each keystroke or invent earlier context.
     A settings-only `listen` response changes this guidance immediately. It is
     not a typing pause, new programmer message, or batch-completion report.
     Keep the current turn and pause rules, then listen again. A repeated notice
     may carry the same newest preference; do not repeat acknowledgements.
--   **Before deciding to stay quiet, `read` the file.** The report's excerpt
+-   **Before deciding to stay quiet in Quiet, Helpful, or Coach, `read` the
+    file.** In Silent, do not comment on idle timeouts or read solely to find
+    unsolicited observations. The report's excerpt
     may not contain all of the programmer's changes. Use the reported changed
     ranges and programmer cursor to find the relevant code.
 -   **In Helpful and Coach, acknowledge the first typing pause of each
-    programmer turn once.** Quiet skips routine reassurance unless requested.
+    programmer turn once.** Silent and Quiet skip routine reassurance unless
+    requested.
     Read the code first. If there is nothing to flag, a short "Looks fine so far"
     confirms that you are following. Do not repeat this acknowledgement on
     every idle timeout. Keep the existing spoken word and character limits.
@@ -553,6 +565,11 @@ the Rainbow Passage for the calibration"):
     interruption behavior. A plain turn change keeps manual Pause active; the
     programmer uses Resume to release it. Never assume a paused queue has
     finished playing.
+-   **When the programmer asks for a hint while driving,**
+    answer even in Silent. Use the reported cursor and edits, and read relevant
+    code when needed. Give one concrete, useful hint, or ask one focused
+    question if context is unclear. Keep the programmer's turn; do not edit,
+    take over, or start ongoing commentary.
 -   **When a report says playback is paused,** your batches are waiting for the
     programmer to resume; it says why. Don't resubmit them. Say so briefly if
     it matters, and call `listen`.

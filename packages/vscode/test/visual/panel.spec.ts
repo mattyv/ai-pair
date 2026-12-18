@@ -312,6 +312,18 @@ test('navigator commentary shows the workspace value and sends a selection', asy
   await expect(select).toHaveValue('helpful');
   await send({ type: 'navigatorCommentary', value: 'quiet' });
   await expect(select).toHaveValue('quiet');
+  await send({ type: 'navigatorCommentary', value: 'silent' });
+  await expect(select).toHaveValue('silent');
+  await select.selectOption('quiet');
+  await select.selectOption('silent');
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        return (globalThis as unknown as { messages: unknown[] }).messages;
+      }),
+    )
+    .toContainEqual({ type: 'navigatorCommentary', value: 'silent' });
   await select.selectOption('coach');
   await expect
     .poll(async () =>
@@ -442,4 +454,80 @@ test('playback settings', async ({ page }) => {
   await playback.scrollIntoViewIfNeeded();
   await expect(playback.getByRole('checkbox', { name: 'Pause when scrolling away from playback' })).toBeVisible();
   await expect(page).toHaveScreenshot('playback-settings.png', { animations: 'disabled' });
+});
+
+test('hand asks for help during the programmer turn and restores its agent-turn action', async ({ page }) => {
+  const send = await load(page);
+  await send({ type: 'session', active: true });
+  await send({ type: 'state', state: 'listening', turn: 'programmer', paused: false });
+  const hand = page.locator('[data-ui="attention"]');
+  await expect(hand).toHaveAttribute('aria-label', 'Ask for help');
+  await expect(hand).toHaveAttribute('data-tip', /Ask for help/);
+  await hand.click();
+  await expect(hand).toBeFocused();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        return (globalThis as unknown as { messages: unknown[] }).messages;
+      }),
+    )
+    .toContainEqual({ type: 'attention' });
+  await send({ type: 'state', state: 'listening', turn: 'agent', paused: false });
+  await expect(hand).toHaveAttribute('aria-label', 'Raise hand');
+});
+
+test('automatic turn setting echoes and Hand back stays yellow through hover', async ({ page }) => {
+  const send = await load(page);
+  await page.locator('[data-ui="settings"]').click();
+  const checkbox = page.locator('[data-ui="auto-take-turn-on-edit"]');
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        return (globalThis as unknown as { messages: unknown[] }).messages;
+      }),
+    )
+    .toContainEqual({ type: 'autoTakeTurnOnEdit', value: true });
+  await send({ type: 'autoTakeTurnOnEdit', value: false });
+  await expect(checkbox).not.toBeChecked();
+  await page.locator('[data-ui="settings-close"]').click();
+  await send({ type: 'session', active: true });
+  await send({ type: 'state', state: 'listening', turn: 'agent', paused: false });
+  const button = page.locator('[data-ui="turn"]');
+  await send({ type: 'state', state: 'listening', turn: 'programmer', paused: false });
+  await expect(button).toHaveAccessibleName('Hand back');
+  await expect(button).toHaveCSS('background-color', 'rgb(242, 191, 85)');
+  await expect(button).toHaveCSS('color', 'rgb(27, 23, 15)');
+  await expect(button.locator('svg')).toHaveCSS('color', 'rgb(27, 23, 15)');
+  await button.hover();
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 207, 112)');
+  await expect(button).toHaveCSS('color', 'rgb(27, 23, 15)');
+  await expect(button.locator('svg')).toHaveCSS('color', 'rgb(27, 23, 15)');
+  await send({ type: 'state', state: 'listening', turn: 'agent', paused: false });
+  await button.blur();
+  await page.mouse.move(0, 0);
+  await expect(button).not.toHaveCSS('background-color', 'rgb(242, 191, 85)');
+});
+
+test('Worker shows activity separately from original replies at a narrow width', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  const post = await load(page);
+  await post({ type: 'workerEnabled', value: true });
+  await page.locator('[data-ui="worker-tab"]').click();
+  await expect(page.locator('[data-ui="worker-empty"]')).toContainText('Ask your agent to delegate an edit through AI Pair');
+  await expect(page.locator('[data-ui="band"]')).toBeHidden();
+  await expect(page.locator('[data-ui="history"]')).toBeHidden();
+  await post({ type: 'workerActivity', id: 1, phase: 'started', text: 'Inspect the validation path' });
+  await post({ type: 'workerActivity', id: 1, phase: 'batchDone', text: 'Worker batch finished.' });
+  await post({ type: 'workerOutput', id: 1, text: 'Original worker reply' });
+  await expect(page.locator('[data-ui="worker-activity-section"]')).toBeVisible();
+  await expect(page.locator('[data-ui="worker-replies-section"]')).toBeVisible();
+  await expect(page.locator('[data-ui="worker-activity-history"]')).toContainText('Edit completed: Worker batch finished.');
+  await expect(page.locator('[data-ui="worker-history"]')).toContainText('Original worker reply');
+  await expect(page.locator('[data-ui="worker-history"]')).not.toContainText('Worker batch finished.');
+  await expect(page.locator('[data-ui="worker-empty"]')).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('worker-activity.png') });
 });

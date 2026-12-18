@@ -9,6 +9,8 @@ export type SpeechVoice = (typeof SPEECH_VOICES)[number];
 // The list is the set of supported rates.
 // oxlint-disable-next-line eslint/no-magic-numbers
 export const SPEECH_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
+/** Allows shared-output lock contention and native player startup. */
+export const SPEECH_PLAYBACK_START_TIMEOUT_MS = 40_000;
 /** The sentence shown and spoken during voice preview. */
 export const SPEECH_PREVIEW_TEXT = 'Here is a short example of the voice for our pairing session.';
 /** Preferences sampled when a new narration unit starts. */

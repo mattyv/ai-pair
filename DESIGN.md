@@ -28,9 +28,10 @@ See [the preview guide](docs/hosted-conversation-preview.md) for its limits.
 Enable the preview in VS Code User Settings. The main agent keeps the
 conversation and speaks. It can grant one background worker permission to
 drive visible edits for the current task. Interrupting or disabling the
-setting revokes that permission. The Worker tab shows the worker's original
-visible responses. When a harness streams updates, each response grows in
-place. Its status and Cancel control sit above the transcript.
+setting revokes that permission. The Worker tab labels lifecycle activity
+separately from original responses actually forwarded by the harness. When a
+harness streams updates, each response grows in place. Its status and Cancel
+control sit above the transcript.
 See [Testing background workers](docs/worker-preview.md)
 for the setup and current limits.
 
@@ -189,9 +190,12 @@ Behavior:
 -   The command *AI Pair: Reply to the Agent* focuses the reply box from the
     editor; bind it to a key of your choice.
 -   During the programmer's turn the band's header says *Your turn*, and the
-    agent navigates: its comments appear as the current message as usual.
-    Settings offers **Navigator commentary**: Quiet, Helpful (default), or
-    Coach. This sets the requested cadence for text and voice together; the
+    agent navigates: its comments appear as the current message as usual. The
+    hand button asks for one hint without handing back the turn, including in
+    Silent mode. An opt-in setting takes the turn on an eligible active-editor
+    edit. The Hand back button is yellow while the programmer holds the turn.
+    Settings offers **Navigator commentary**: Silent, Quiet, Helpful (default),
+    or Coach. This sets the requested cadence for text and voice together; the
     audio control stays independent. Conversation requests override the saved
     preference for the session.
 

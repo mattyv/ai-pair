@@ -80,6 +80,7 @@ it('routes the rendered settings button to the local companion after session ret
   const wiring = mock<PanelWiring>({
     hosted: undefined,
     hostedEnabled: undefined,
+    autoTakeTurnOnEdit: undefined,
     calibration: () => mock<Calibration>(),
     workerEnabled: { get: () => false, set: () => {} },
     workerModel: { get: () => '', set: () => {} },

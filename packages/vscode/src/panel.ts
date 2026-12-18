@@ -102,6 +102,7 @@ export interface PanelWiring {
   workerModel?: { get: (provider: WorkerProvider) => string; set: (provider: WorkerProvider, value: string) => void };
   workerVisibility?: { get: () => WorkerVisibility; set: (value: WorkerVisibility) => void };
   hostedEnabled?: { get: () => boolean; set: (value: boolean) => void };
+  autoTakeTurnOnEdit?: { get: () => boolean; set: (value: boolean) => void };
   speech: {
     sessionCost?: Pick<SessionSpeechCost, 'start' | 'restore' | 'end' | 'view'>;
     narrationSession?: (id: number, ongoing: boolean) => void;
@@ -312,6 +313,11 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
   /** Syncs the pause-on-scroll preference to the page. */
   showPauseOnScroll(value: boolean): void {
     this.send({ type: 'pauseOnScroll', value });
+  }
+
+  /** Syncs automatic turn taking to the current page. */
+  showAutoTakeTurnOnEdit(value: boolean): void {
+    this.send({ type: 'autoTakeTurnOnEdit', value });
   }
 
   /** Syncs the command approval cue preference to the current page. */
@@ -1023,6 +1029,7 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
         this.send(workerId === undefined ? { type: 'workerActive' } : { type: 'workerActive', id: workerId });
         this.showTerminalPreference(this.terminalSettings.get());
         this.showPauseOnScroll(this.pauseOnScroll.get());
+        this.showAutoTakeTurnOnEdit(this.wiring.autoTakeTurnOnEdit?.get() === true);
         this.showHostedEnabled(this.wiring.hostedEnabled?.get() === true);
         this.showSpeed(this.speed.get());
         this.showReadingSpeed(this.readingSpeed.get());
@@ -1071,6 +1078,9 @@ export class NarrationPanel implements PanelPort, vscode.WebviewViewProvider {
       case 'hostedEnabled':
         if (typeof message.value === 'boolean') this.wiring.hostedEnabled?.set(message.value);
         return;
+      case 'autoTakeTurnOnEdit':
+        if (typeof message.value === 'boolean') this.wiring.autoTakeTurnOnEdit?.set(message.value);
+        break;
       case 'pauseOnScroll':
         if (typeof message.value === 'boolean') this.pauseOnScroll.set(message.value);
         return;

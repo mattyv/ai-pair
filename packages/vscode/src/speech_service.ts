@@ -10,6 +10,7 @@ import { speechRuntimeAvailable } from './speech_runtime_status';
 import {
   ELEVENLABS_SPEEDS,
   SPEECH_PREVIEW_TEXT,
+  SPEECH_PLAYBACK_START_TIMEOUT_MS,
   SPEECH_SPEEDS,
   SPEECH_VOICES,
   speechListeningRate,
@@ -1102,7 +1103,8 @@ export class SpeechService implements NarrationPort {
     }
     current.pageId = pageId;
     current.phase = 'playing';
-    this.arm(current, START_TIMEOUT_MS);
+    // specs/SharedSpeechLock.tla, Timeout: leave time for bounded lock contention.
+    this.arm(current, SPEECH_PLAYBACK_START_TIMEOUT_MS);
   }
 
   /** Accepts page acknowledgements only for the current page and generation. */

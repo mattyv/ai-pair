@@ -17,8 +17,9 @@ off by default.
 4.  Watch the worker edit in the Pair panel. Ask the main agent to speak during
     the batch. It can use `worker_say` while the worker edits and `listen` to
     receive the worker's completion.
-5.  Open **Worker** to read the helper's original responses when its harness
-    forwards them. Set how much worker status appears in Pair chat to
+5.  Open **Worker** to see the brief, progress and editing activity, and to
+    read the helper's original responses when its harness forwards them. Set
+    how much worker status appears in Pair chat to
     Milestones, Everything, or Off. Both tabs use Chat order.
 6.  Repeat with a longer visible edit and interrupt playback, use Cancel in
     the Worker tab, or turn the setting off. A later submission using the
@@ -85,8 +86,9 @@ worker omits `worker_done` when using this adapter. If an input record or
 response exceeds the forwarding limit, the adapter reports an incomplete
 transcript and keeps the responses it already forwarded.
 
-With a different harness, forward each public response using `worker_output`
-with the worker's grant, before `worker_done`. Pair receives only responses the
+With a different harness, including Claude Code when it exposes public
+responses, forward each response using `worker_output` with the worker's grant,
+before `worker_done`. Pair receives only responses the
 harness forwards. The Worker tab displays that text as plain text.
 
 The separate [hosted conversation preview](hosted-conversation-preview.md) is

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.63.2
+
+- Released with AI Pair 0.63.2, including Worker tab activity.
+
+## 0.63.1
+
+- Released with AI Pair 0.63.1, including Linux speech coordination.
+
+## 0.63.0
+
+- Released with AI Pair 0.63.0, including automatic turn taking.
+
+## 0.62.0
+
+- Released with AI Pair 0.62.0, including hand requests for a hint.
+
+## 0.61.0
+
+- Released with AI Pair 0.61.0, including Silent navigator commentary.
+
 ## 0.60.2
 
 - Released with AI Pair 0.60.2. No change in AI Pair Local Audio.

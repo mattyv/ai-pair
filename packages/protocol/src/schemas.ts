@@ -275,7 +275,7 @@ export const EVENT_SCHEMA = z.discriminatedUnion('kind', [
 ]);
 
 /** Checks the navigator commentary preference. */
-export const NAVIGATOR_COMMENTARY_SCHEMA = z.enum(['quiet', 'helpful', 'coach']);
+export const NAVIGATOR_COMMENTARY_SCHEMA = z.enum(['silent', 'quiet', 'helpful', 'coach']);
 
 /** Checks a {@link Report}. */
 export const REPORT_SCHEMA = z.object({

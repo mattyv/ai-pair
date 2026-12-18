@@ -97,6 +97,54 @@ async function observerPaths(api: Api, root: string): Promise<void> {
   const grantedEvent: PanelEvent = { type: 'attention', state: 'granted' };
   const offered: PanelEvent = { type: 'say', text: "What's up?" };
   try {
+    // A closed session cannot receive an attention grant after the pending boundary resumes.
+    await controller.start('closed before grant', root);
+    posted.length = 0;
+    controller.requestAttention();
+    // Disconnect first so ending closes the suspended session before the pending boundary resumes.
+    controller.disconnect();
+    controller.endSession();
+    await sleep(POLL_MS);
+    assert.ok(!shown(grantedEvent));
+
+    // A synchronous observer can close a session while taking the turn releases attention.
+    await controller.start('closed during release', root);
+    controller.requestAttention();
+    await until(() => controller.isAttentionGranted, 'attention grant before release');
+    controller.onDiagnostic = (event) => {
+      if (event.kind === 'pause' && !event.paused) controller.endSession();
+    };
+    controller.takeTurn();
+    assert.equal(controller.isActive, false);
+    controller.onDiagnostic = undefined;
+
+    // A reentrant message during automatic turn-taking must wait for the edit and turn.
+    await controller.start('reentrant edit', root);
+    controller.requestAttention();
+    await until(() => controller.isAttentionGranted, 'attention grant before edit');
+    const listening = controller.listen();
+    controller.onDiagnostic = (event) => {
+      if (event.kind === 'pause' && !event.paused) controller.userMessage('Reentrant question');
+    };
+    controller.userEdit(path.join(root, 'reentrant.txt'), 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }], true);
+    const editReport = await listening;
+    assert.deepEqual(
+      editReport.events.map((event) => event.kind),
+      ['edit', 'turn', 'message'],
+    );
+    controller.onDiagnostic = undefined;
+    controller.endSession();
+
+    // A commentary notice during a granted hold carries the attention pause.
+    await controller.start('commentary while held', root);
+    controller.requestAttention();
+    await until(() => controller.isAttentionGranted, 'attention grant before commentary');
+    controller.setNavigatorCommentary('silent');
+    const notice = await controller.listen();
+    assert.deepEqual(notice.paused, ['attention']);
+    controller.endSession();
+    controller.setNavigatorCommentary('helpful');
+
     // A diagnostic observer that ends the session as the hold is reported: nothing is granted to it.
     await controller.start('observer ends', root);
     posted.length = 0;
@@ -203,6 +251,7 @@ export async function attentionPaths(api: Api, root: string): Promise<void> {
   controller.setTimeouts({ maxBlockMs: SHORT_BLOCK_MS, navigatorIdleMs: SHORT_IDLE_MS });
   const settings = vscode.workspace.getConfiguration('aiPair');
   const previousCommentary = settings.inspect('navigatorCommentary')?.globalValue;
+  const previousAutoTakeTurn = settings.inspect('autoTakeTurnOnEdit')?.globalValue;
   try {
     // With no session, a raised hand and a commentary change have nothing to act on, and the cursor nothing to reveal.
     controller.requestAttention();
@@ -324,9 +373,8 @@ export async function attentionPaths(api: Api, root: string): Promise<void> {
     assert.equal(controller.turn, undefined);
     console.log('Attention: a hand lowered or a session ended before the grant is never granted; a raised-again hand is');
 
-    // In the programmer's turn, a raised hand wakes the navigator's listen with the programmer's cursor, and a
-    // report carrying it that the agent canceled comes back while the floor is still held (specs/Attention.tla,
-    // Acknowledge and Restore).
+    // A hand requests a hint without giving up the turn. A canceled report replays the same message
+    // and receipt (specs/HandHelp.tla, Request and Deliver).
     const typed = await opened('navigated.txt', 'one\n');
     const link = new EditorLink(root, discoveryDir());
     /** Calls `name` over the relay's link; the editor answers these tools with reports. */
@@ -350,38 +398,28 @@ export async function attentionPaths(api: Api, root: string): Promise<void> {
       const waking = relayed('listen');
       await sleep(POLL_MS);
       api.panelMessage({ type: 'attention' });
-      const raised = await waking;
-      assert.equal(raised.navigator?.wakeReason, 'hand_raised', JSON.stringify(raised));
-      assert.ok(raised.navigator.noticeId !== undefined);
-      assert.equal(raised.navigator.programmerCursor?.file, 'navigated.txt');
-      assert.equal(raised.navigator.programmerCursor.line, 1);
-      assert.deepEqual(raised.paused, ['attention']);
-      link.handBack(raised);
-      const again = await relayed('listen');
-      assert.equal(again.navigator?.wakeReason, 'hand_raised', JSON.stringify(again));
-      assert.equal(again.repeated, true);
-      // A commentary change while the floor is held says playback is held for it too.
-      controller.setNavigatorCommentary('coach');
-      const noticed = await relayed('listen');
-      assert.ok(noticed.commentaryChanged !== undefined, JSON.stringify(noticed));
-      assert.ok(noticed.paused?.includes('attention') === true, JSON.stringify(noticed.paused));
-      controller.setNavigatorCommentary('helpful');
-      await relayed('listen');
-      // Once released, a canceled acknowledgement is not revived.
-      controller.resume();
-      link.handBack(raised);
-      const quiet = await relayed('listen');
-      assert.notEqual(quiet.navigator?.wakeReason, 'hand_raised', JSON.stringify(quiet));
+      const hint = await waking;
+      assert.equal(hint.navigator?.wakeReason, 'message', JSON.stringify(hint));
+      assert.equal(hint.navigator.programmerCursor?.file, 'navigated.txt');
+      assert.equal(hint.navigator.programmerCursor.line, 1);
+      const hintMessage = hint.events.find((event) => event.kind === 'message');
+      assert.ok(hintMessage?.kind === 'message' && hintMessage.text.startsWith('Can you give me a hint here?'));
+      assert.equal(hint.paused, undefined);
+      assert.equal(controller.turn, 'programmer');
+      link.handBack(hint);
+      const replay = await relayed('listen');
+      assert.deepEqual(replay.events, hint.events, 'the canceled hint retains its receipt');
+      assert.equal(replay.repeated, true);
 
-      // With no file editor in front, the wake carries no programmer cursor.
+      // A cursorless editor still produces a clear request without claiming a location.
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: 'scratch' }));
       const cursorless = relayed('listen');
       await sleep(POLL_MS);
       api.panelMessage({ type: 'attention' });
       const noCursor = await cursorless;
-      assert.equal(noCursor.navigator?.wakeReason, 'hand_raised', JSON.stringify(noCursor));
+      assert.equal(noCursor.navigator?.wakeReason, 'message', JSON.stringify(noCursor));
       assert.equal(noCursor.navigator.programmerCursor, undefined);
-      controller.resume();
+      assert.ok(noCursor.events.some((event) => event.kind === 'message' && event.text === 'Can you give me a hint here?'));
       await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
 
       // The navigator's queued observation follows the programmer's edit while playback is paused, and a long
@@ -407,7 +445,7 @@ export async function attentionPaths(api: Api, root: string): Promise<void> {
       link.close();
       await sleep(SHORT_IDLE_MS);
     }
-    console.log('Attention, Navigator: a raised hand wakes listen with the cursor; a canceled acknowledgement is restored once');
+    console.log('Attention, Navigator: help requests retain the turn and replay their original receipt');
 
     // The commentary preference, set in the panel, is saved in the settings and delivered to a waiting listen
     // alone, without consuming other evidence (specs/NavigatorCommentary.tla, SetMode and Notice).
@@ -420,6 +458,18 @@ export async function attentionPaths(api: Api, root: string): Promise<void> {
     }
     try {
       await linked('start', { task: 'commentary', cwd: root });
+      const autoDocument = await opened('auto-turn.txt', 'a');
+      await settings.update('autoTakeTurnOnEdit', true, vscode.ConfigurationTarget.Global);
+      const autoReport = linked('listen');
+      await sleep(POLL_MS);
+      await programmerTypes(autoDocument, new vscode.Position(0, 1), 'b');
+      const auto = await autoReport;
+      assert.equal(auto.turn, 'programmer');
+      assert.ok(auto.events.some((event) => event.kind === 'edit' && event.file === 'auto-turn.txt'));
+      assert.ok(auto.events.some((event) => event.kind === 'turn' && event.to === 'programmer'));
+      controller.handBack();
+      await linked('listen');
+      await settings.update('autoTakeTurnOnEdit', false, vscode.ConfigurationTarget.Global);
       controller.pause();
       const waiting = linked('listen');
       await sleep(POLL_MS);
@@ -443,6 +493,28 @@ export async function attentionPaths(api: Api, root: string): Promise<void> {
       commentaryLink.handBack(changed);
       const superseded = await linked('listen');
       assert.equal(superseded.commentaryChanged, undefined, JSON.stringify(superseded));
+      // Silent edits remain pending through an idle timeout and accompany an explicit question.
+      controller.setNavigatorCommentary('silent');
+      await linked('listen');
+      controller.takeTurn();
+      await linked('listen');
+      // Changing modes while the programmer holds the turn re-arms and then cancels the navigator.
+      controller.setNavigatorCommentary('helpful');
+      assert.ok((await linked('listen')).commentaryChanged !== undefined);
+      controller.setNavigatorCommentary('silent');
+      assert.ok((await linked('listen')).commentaryChanged !== undefined);
+      const silentFile = file('silent-navigator.txt');
+      controller.userEdit(silentFile, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }]);
+      const timeout = await linked('listen');
+      assert.equal(timeout.navigator?.wakeReason, 'idle_timeout');
+      assert.deepEqual(timeout.events, []);
+      const question = linked('listen');
+      controller.userMessage('Why?');
+      const answered = await question;
+      assert.ok(answered.events.some((event) => event.kind === 'edit'));
+      assert.ok(answered.events.some((event) => event.kind === 'message' && event.text === 'Why?'));
+      controller.handBack();
+      await linked('listen');
       // A session the agent dropped takes no notice; one it takes up again starts from the current mode.
       commentaryLink.close();
       await sleep(SHORT_IDLE_MS);
@@ -487,5 +559,6 @@ export async function attentionPaths(api: Api, root: string): Promise<void> {
   } finally {
     controller.setTimeouts({ maxBlockMs: defaultConfig.maxBlockMs, navigatorIdleMs: defaultConfig.navigatorIdleMs });
     await settings.update('navigatorCommentary', previousCommentary, vscode.ConfigurationTarget.Global);
+    await settings.update('autoTakeTurnOnEdit', previousAutoTakeTurn, vscode.ConfigurationTarget.Global);
   }
 }

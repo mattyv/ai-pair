@@ -87,6 +87,10 @@ const ui = {
   workerTab: $('worker-tab', HTMLButtonElement),
   workerView: $('worker-view', HTMLElement),
   workerHistory: $('worker-history', HTMLElement),
+  workerActivityHistory: $('worker-activity-history', HTMLElement),
+  workerActivitySection: $('worker-activity-section', HTMLElement),
+  workerRepliesSection: $('worker-replies-section', HTMLElement),
+  workerEmpty: $('worker-empty', HTMLElement),
   workerRunning: $('worker-running', HTMLElement),
   workerCancel: $('worker-cancel', HTMLButtonElement),
   workerVisibility: $('worker-visibility', HTMLSelectElement),
@@ -163,6 +167,7 @@ const ui = {
   speechCost: $('speech-cost', HTMLElement),
   showTerminals: $('show-terminals', HTMLInputElement),
   pauseOnScroll: $('pause-on-scroll', HTMLInputElement),
+  autoTakeTurnOnEdit: $('auto-take-turn-on-edit', HTMLInputElement),
   hostedEnabled: $('hosted-enabled', HTMLInputElement),
   commandApprovalSound: $('command-approval-sound', HTMLInputElement),
   commandApprovalsStatus: $('command-approvals-status', HTMLElement),
@@ -221,6 +226,7 @@ const HOSTED_HISTORY_LIMIT = 400;
 const hostedMessages = new Map<string, HTMLElement>();
 let hostedGeneration = 0;
 const workerGroups = new Map<number, HTMLElement>();
+const workerActivityGroups = new Map<number, HTMLElement>();
 const workerMessages = new Map<number, Map<string, HTMLElement>>();
 const activeWorkers = new Set<number>();
 let voiceFacts: AudioDiagnostics | undefined;
@@ -335,7 +341,7 @@ let speechPaused = false;
 let attention: 'none' | 'requested' | 'granted' = 'none';
 /** What the reply box asks for while empty, without its shortcut: a reply, or a question on the programmer's turn. */
 let replyPrompt = `Reply to the agent${ELLIPSIS}`;
-/** What the hand button does now: Raise hand, Lower hand, or Focus reply. */
+/** Accessible name for the hand button in the current turn and attention state. */
 let attentionLabel = 'Raise hand';
 /** The labels of the extension's shortcuts, as the programmer's keybindings bind them; none until the host sends them (#94). */
 let shortcuts: ShortcutLabels = {};
@@ -913,6 +919,16 @@ function elementOf(e: Event): HTMLElement | undefined {
   return e.target instanceof HTMLElement ? e.target : undefined;
 }
 
+/** Updates the hand's action and accessible description from the current owner state. */
+function updateAttention(): void {
+  attentionLabel =
+    turn === 'programmer' ? 'Ask for help' : attention === 'none' ? 'Raise hand' : attention === 'requested' ? 'Lower hand' : 'Focus reply';
+  ui.attention.setAttribute('aria-label', attentionLabel);
+  ui.attention.setAttribute('aria-pressed', String(turn !== 'programmer' && attention !== 'none'));
+  ui.attention.classList.toggle('on', turn !== 'programmer' && attention !== 'none');
+  setTip(ui.attention, withKeys(attentionLabel, [shortcuts.attention]));
+}
+
 // ---- The session's state ---------------------------------------------------
 
 function setState(e: Extract<PanelEvent, { type: 'state' }>): void {
@@ -921,6 +937,7 @@ function setState(e: Extract<PanelEvent, { type: 'state' }>): void {
   state = e.state;
   ready = e.ready ?? 0;
   turn = e.turn;
+  updateAttention();
   paused = e.paused;
   speechPaused = e.speechPaused ?? e.paused;
   document.body.classList.toggle('paused', paused);
@@ -1087,6 +1104,19 @@ function showSpeed(button: HTMLButtonElement, menu: HTMLElement, name: string, p
   }
 }
 
+/** Shows only sections with reported worker data and explains an empty view. */
+function showWorkerSections(): void {
+  const hasActivity = workerActivityGroups.size > 0;
+  const hasReplies = workerGroups.size > 0;
+  ui.workerActivitySection.hidden = !hasActivity;
+  ui.workerRepliesSection.hidden = !hasReplies;
+  ui.workerEmpty.hidden = hasActivity || hasReplies;
+  ui.workerEmpty.textContent =
+    activeWorkers.size > 0
+      ? 'Worker is running. Activity will appear when reported.'
+      : 'No worker activity yet. Ask your agent to delegate an edit through AI Pair.';
+}
+
 /** Applies the order while preserving the view (Panel.tla and PanelScroll.tla, `SwitchOrder`). */
 function setChatOrder(value: ChatOrder): void {
   ui.chatOrder.value = value;
@@ -1106,6 +1136,10 @@ function setChatOrder(value: ChatOrder): void {
     group.append(...[...group.querySelectorAll('p')].toReversed());
   }
   ui.workerHistory.replaceChildren(...[...ui.workerHistory.children].toReversed());
+  for (const group of workerActivityGroups.values()) {
+    group.append(...[...group.querySelectorAll('p')].toReversed());
+  }
+  ui.workerActivityHistory.replaceChildren(...[...ui.workerActivityHistory.children].toReversed());
   if (value === 'oldestFirst') {
     ui.band.before(ui.history);
   } else {
@@ -1647,6 +1681,10 @@ ui.speechStopLive.addEventListener('click', stopSpeech);
 ui.hostedEnabled.addEventListener('change', () => {
   vscode.postMessage({ type: 'hostedEnabled', value: ui.hostedEnabled.checked });
 });
+ui.autoTakeTurnOnEdit.addEventListener('change', () => {
+  vscode.postMessage({ type: 'autoTakeTurnOnEdit', value: ui.autoTakeTurnOnEdit.checked });
+});
+
 ui.pauseOnScroll.addEventListener('change', () => {
   vscode.postMessage({ type: 'pauseOnScroll', value: ui.pauseOnScroll.checked });
 });
@@ -1673,7 +1711,9 @@ ui.replyBehavior.addEventListener('change', () => {
 
 ui.navigatorCommentary.addEventListener('change', () => {
   const value = ui.navigatorCommentary.value;
-  if (value === 'quiet' || value === 'helpful' || value === 'coach') vscode.postMessage({ type: 'navigatorCommentary', value });
+  if (value === 'silent' || value === 'quiet' || value === 'helpful' || value === 'coach') {
+    vscode.postMessage({ type: 'navigatorCommentary', value });
+  }
 });
 
 ui.chatOrder.addEventListener('change', () => {
@@ -1768,6 +1808,7 @@ function handle(message: ToPanel): void {
       if (message.id !== undefined) activeWorkers.add(message.id);
       ui.workerRunning.hidden = activeWorkers.size === 0;
       ui.workerCancel.hidden = activeWorkers.size === 0;
+      showWorkerSections();
       return;
     case 'workerEnabled': {
       // specs/WorkerTabs.tla, SetEnabled: disabling returns to Pair without clearing history.
@@ -1805,14 +1846,15 @@ function handle(message: ToPanel): void {
       return;
     }
     case 'workerOutput': {
-      // specs/WorkerOutput.tla, Output: show the original text only in Worker.
+      // specs/WorkerOutput.tla and WorkerActivityView.tla, Publish: original text remains separate.
       let group = workerGroups.get(message.id);
       if (group === undefined) {
         group = document.createElement('section');
-        const heading = document.createElement('h2');
+        const heading = document.createElement('h3');
         heading.textContent = `Worker ${message.id}`;
         group.append(heading);
         workerGroups.set(message.id, group);
+        showWorkerSections();
         if (chatOrder === 'newestFirst') ui.workerHistory.prepend(group);
         else ui.workerHistory.append(group);
       }
@@ -1831,21 +1873,46 @@ function handle(message: ToPanel): void {
         messages.set(message.message, line);
         workerMessages.set(message.id, messages);
       }
-      if (chatOrder === 'newestFirst') group.querySelector('h2')?.after(line);
+      if (chatOrder === 'newestFirst') group.querySelector('h3')?.after(line);
       else group.append(line);
       return;
     }
     case 'workerActivity': {
-      // specs/WorkerActivity.tla, Publish: history is grouped by worker ID.
+      // specs/WorkerActivityView.tla, Publish: show real activity independently of Pair visibility.
       if (!replaying && message.phase === 'started' && !activeWorkers.has(message.id)) {
         workerGroups.get(message.id)?.remove();
         workerGroups.delete(message.id);
         workerMessages.delete(message.id);
+        workerActivityGroups.get(message.id)?.remove();
+        workerActivityGroups.delete(message.id);
       }
+      let activity = workerActivityGroups.get(message.id);
+      if (activity === undefined) {
+        activity = document.createElement('section');
+        const heading = document.createElement('h3');
+        heading.textContent = `Worker ${message.id}`;
+        activity.append(heading);
+        workerActivityGroups.set(message.id, activity);
+        if (chatOrder === 'newestFirst') ui.workerActivityHistory.prepend(activity);
+        else ui.workerActivityHistory.append(activity);
+      }
+      const labels = {
+        started: 'Brief',
+        progress: 'Progress',
+        editing: 'Editing',
+        batchDone: 'Edit completed',
+        completed: 'Completed',
+        stopped: 'Stopped',
+      };
+      const line = document.createElement('p');
+      line.textContent = `${labels[message.phase]}: ${message.text}`;
+      if (chatOrder === 'newestFirst') activity.querySelector('h3')?.after(line);
+      else activity.append(line);
       if (!replaying && message.phase === 'started') activeWorkers.add(message.id);
       if (message.phase === 'completed' || message.phase === 'stopped') activeWorkers.delete(message.id);
       ui.workerRunning.hidden = activeWorkers.size === 0;
       ui.workerCancel.hidden = activeWorkers.size === 0;
+      showWorkerSections();
       if (
         workerVisibility === 'everything' ||
         (workerVisibility === 'milestones' && message.phase !== 'editing' && message.phase !== 'progress')
@@ -2196,6 +2263,9 @@ function handle(message: ToPanel): void {
     case 'hostedEnabled':
       ui.hostedEnabled.checked = message.value;
       break;
+    case 'autoTakeTurnOnEdit':
+      ui.autoTakeTurnOnEdit.checked = message.value;
+      return;
     case 'pauseOnScroll':
       ui.pauseOnScroll.checked = message.value;
       return;
@@ -2281,11 +2351,14 @@ function handle(message: ToPanel): void {
           hostedGeneration++;
           workerGroups.clear();
           workerMessages.clear();
+          workerActivityGroups.clear();
           ui.workerHistory.replaceChildren();
+          ui.workerActivityHistory.replaceChildren();
         }
         activeWorkers.clear();
         ui.workerRunning.hidden = true;
         ui.workerCancel.hidden = true;
+        showWorkerSections();
       }
       // specs/Panel.tla, `ChangeSession`: the band is filed and a divider is added.
       if (message.active) {
@@ -2421,12 +2494,8 @@ function handle(message: ToPanel): void {
       return;
     case 'attention': {
       attention = message.state;
-      attentionLabel = attention === 'none' ? 'Raise hand' : attention === 'requested' ? 'Lower hand' : 'Focus reply';
-      ui.attention.setAttribute('aria-label', attentionLabel);
-      ui.attention.setAttribute('aria-pressed', String(attention !== 'none'));
-      ui.attention.classList.toggle('on', attention !== 'none');
-      setTip(ui.attention, withKeys(attentionLabel, [shortcuts.attention]));
-      if (attention === 'granted' && !replaying) focusReplyBox();
+      updateAttention();
+      if (turn !== 'programmer' && attention === 'granted' && !replaying) focusReplyBox();
       return;
     }
     case 'focusReply':
@@ -2620,7 +2689,7 @@ ui.reply.addEventListener('keydown', (e) => {
 });
 ui.send.addEventListener('click', sendReply);
 ui.attention.addEventListener('click', () => {
-  if (attention === 'granted') ui.reply.focus();
+  if (turn !== 'programmer' && attention === 'granted') ui.reply.focus();
   else vscode.postMessage({ type: 'attention' });
 });
 ui.revealCursor.addEventListener('click', () => {

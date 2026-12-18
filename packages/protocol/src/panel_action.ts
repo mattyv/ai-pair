@@ -49,6 +49,7 @@ export const localPanelAction = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('chatOrder'), value: z.enum(['newestFirst', 'oldestFirst']) }),
   z.strictObject({ type: z.literal('showTerminals'), value: z.boolean() }),
   z.strictObject({ type: z.literal('pauseOnScroll'), value: z.boolean() }),
+  z.strictObject({ type: z.literal('autoTakeTurnOnEdit'), value: z.boolean() }),
   z.strictObject({ type: z.literal('hostedEnabled'), value: z.boolean() }),
   z.strictObject({ type: z.literal('commandApprovalSound'), value: z.boolean() }),
   z.strictObject({ type: z.literal('revokeCommandApprovals') }),

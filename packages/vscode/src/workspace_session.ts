@@ -4,6 +4,7 @@ import { RemoteNarration } from './remote_narration';
 import { RemoteFacepalm } from './remote_facepalm';
 import { WorkspacePanelBridge } from './workspace_panel_bridge';
 import { SPEECH_TEMPO_TIMEOUT_MS } from './speech_tempo_client';
+import { SPEECH_PLAYBACK_START_TIMEOUT_MS } from './speech_types';
 
 /** Interval between connection lease heartbeats. */
 const HEARTBEAT_MS = 3000;
@@ -18,8 +19,8 @@ const SLOW_FRAME_MS = 1000;
 /** Maximum queued commands before failing the connection closed. */
 const MAX_PENDING_COMMANDS = 128;
 /** Unpaused admission deadline in SpeechService. */
-const ADMISSION_MS = 5000;
-/** Worker load, each inference, and each playback-start deadline. */
+const ADMISSION_MS = 25_000;
+/** Worker load and each inference deadline. */
 const STAGE_MS = 20_000;
 /** Maximum number of Kokoro parts in one admitted unit. */
 const MAX_PARTS = 4;
@@ -37,7 +38,7 @@ const TRANSPORT_MARGIN_MS = 25_000;
 const NARRATION_TIMEOUT_MS =
   ADMISSION_MS +
   STAGE_MS +
-  MAX_PARTS * STAGE_MS * 2 +
+  MAX_PARTS * (STAGE_MS + SPEECH_PLAYBACK_START_TIMEOUT_MS) +
   MAX_PARTS * SPEECH_TEMPO_TIMEOUT_MS +
   MAX_AUDIO_MS +
   MAX_PARTS * PART_GRACE_MS +

@@ -2,7 +2,7 @@
   "name": "ai-pair",
   "displayName": "AI Pair",
   "description": "Pair program with an AI agent: a second cursor that types at a human pace and narrates what it's doing.",
-  "version": "0.60.2",
+  "version": "0.63.2",
   "publisher": "mattyv",
   "author": {
     "name": "mattyv"
@@ -117,7 +117,7 @@
       },
       {
         "command": "aiPair.toggleAttention",
-        "title": "Raise / Lower Hand",
+        "title": "Raise / Lower Hand or Ask for Help",
         "category": "AI Pair"
       },
       {
@@ -213,6 +213,11 @@
     "configuration": {
       "title": "AI Pair",
       "properties": {
+        "aiPair.autoTakeTurnOnEdit": {
+          "type": "boolean",
+          "default": false,
+          "description": "Take the programmer turn when you start typing in the active editor during a session."
+        },
         "aiPair.pauseOnScroll": {
           "type": "boolean",
           "default": true,
@@ -444,11 +449,13 @@
         "aiPair.navigatorCommentary": {
           "type": "string",
           "enum": [
+            "silent",
             "quiet",
             "helpful",
             "coach"
           ],
           "enumDescriptions": [
+            "Direct requests only.",
             "Important issues.",
             "Useful observations.",
             "Explanations and connections."

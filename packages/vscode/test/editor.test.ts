@@ -1168,6 +1168,39 @@ describe("the programmer's selection", () => {
 });
 
 describe('who made a change', () => {
+  it('AutoTakeTurn: marks only enabled active ordinary text edits as eligible', () => {
+    const doc = new fakes.FakeDocument(FILE, 'a');
+    fakes.documents.push(doc);
+    const { controller } = made();
+    fakes.settings.set('autoTakeTurnOnEdit', true);
+    fakes.active = new fakes.FakeEditor(doc);
+    doc.isDirty = true;
+    doc.text = 'ab';
+    changeOf(doc, [{ rangeOffset: 1, rangeLength: 0, text: 'b' }]);
+    expect(controller.userEdit.mock.calls.at(-1)?.[4]).toBe(true);
+  });
+
+  it('AutoTakeTurn: excludes disabled, inactive, unchanged and undo edits', () => {
+    const doc = new fakes.FakeDocument(FILE, 'a');
+    fakes.documents.push(doc);
+    const { controller } = made();
+    fakes.active = new fakes.FakeEditor(doc);
+    doc.isDirty = true;
+    doc.text = 'ab';
+    changeOf(doc, [{ rangeOffset: 1, rangeLength: 0, text: 'b' }]);
+    expect(controller.userEdit.mock.calls.at(-1)?.[4]).toBeUndefined();
+    fakes.settings.set('autoTakeTurnOnEdit', true);
+    doc.text = 'abc';
+    changeOf(doc, [{ rangeOffset: 2, rangeLength: 0, text: 'c' }], /* reason= */ 1);
+    expect(controller.userEdit.mock.calls.at(-1)?.[4]).toBeUndefined();
+    changeOf(doc, [{ rangeOffset: 0, rangeLength: 0, text: '' }]);
+    expect(controller.userEdit.mock.calls.at(-1)?.[4]).toBeUndefined();
+    fakes.active = undefined;
+    doc.text = 'abcd';
+    changeOf(doc, [{ rangeOffset: 3, rangeLength: 0, text: 'd' }]);
+    expect(controller.userEdit.mock.calls.at(-1)?.[4]).toBeUndefined();
+  });
+
   it('reports native edits in the agent cursor file outside the workspace', () => {
     const doc = new fakes.FakeDocument(OUTSIDE, '');
     fakes.documents.push(doc);

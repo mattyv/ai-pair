@@ -1524,6 +1524,75 @@ describe('listen', () => {
     ]);
   });
 
+  it('NoSilentPause: retains silent edits through idle timeouts and delivers them with a question', async () => {
+    const h = await started();
+    h.controller.setNavigatorCommentary('silent');
+    await report(h.controller.listen());
+    h.controller.takeTurn();
+    await report(h.controller.listen());
+    const listening = h.controller.listen();
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }]);
+    await settle(CONFIG.navigatorIdleMs);
+    expect(await pending(listening)).toBe(true);
+    await settle(CONFIG.maxBlockMs);
+    expect((await report(listening)).events).toEqual([]);
+    const next = h.controller.listen();
+    h.controller.userMessage('Why?');
+    expect(noReceipts((await report(next)).events)).toEqual([
+      { kind: 'edit', file: 'a.ts', diff: 'a.ts: a -> ab', by: 'programmer' },
+      { kind: 'message', text: 'Why?' },
+    ]);
+  });
+
+  it('SilentModeSwitch: discards a stale pause and re-arms retained edits after leaving silent', async () => {
+    const h = await started();
+    h.controller.takeTurn();
+    await report(h.controller.listen());
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }]);
+    await settle(CONFIG.navigatorIdleMs);
+    h.controller.setNavigatorCommentary('silent');
+    await report(h.controller.listen());
+    const waiting = h.controller.listen();
+    expect(await pending(waiting)).toBe(true);
+    h.controller.setNavigatorCommentary('quiet');
+    await report(waiting);
+    const resumed = h.controller.listen();
+    expect(await pending(resumed)).toBe(true);
+    await settle(CONFIG.navigatorIdleMs);
+    expect((await report(resumed)).navigator?.wakeReason).toBe('typing_pause');
+  });
+
+  it('SilentHandback: reports retained edits on handback after repeated timeouts', async () => {
+    const h = await started();
+    h.controller.setNavigatorCommentary('silent');
+    await report(h.controller.listen());
+    h.controller.takeTurn();
+    await report(h.controller.listen());
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }]);
+    for (let index = 0; index < 2; index++) {
+      const listening = h.controller.listen();
+      await settle(CONFIG.maxBlockMs);
+      expect((await report(listening)).events).toEqual([]);
+    }
+    const listening = h.controller.listen();
+    h.controller.handBack('Please take over.');
+    expect(noReceipts((await report(listening)).events)).toEqual([
+      { kind: 'edit', file: 'a.ts', diff: 'a.ts: a -> ab', by: 'programmer' },
+      { kind: 'turn', to: 'agent', message: 'Please take over.' },
+    ]);
+  });
+
+  it('keeps an established typing pause when switching between non-silent modes', async () => {
+    const h = await started();
+    h.controller.takeTurn();
+    await report(h.controller.listen());
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }]);
+    await settle(CONFIG.navigatorIdleMs);
+    h.controller.setNavigatorCommentary('quiet');
+    await report(h.controller.listen());
+    expect((await report(h.controller.listen())).navigator?.wakeReason).toBe('typing_pause');
+  });
+
   it('ignores an already queued navigator timer after handing back or replacing the session', async () => {
     const h = await started();
     h.controller.takeTurn();
@@ -1590,26 +1659,122 @@ describe('listen', () => {
     expect((await report(next)).navigator?.wakeReason).toBe('typing_pause');
   });
 
-  it('restores a granted hand only while the same grant remains active', async () => {
+  it('AutoTakeTurn: first edit and turn arrive together before a pending listen settles', async () => {
     const h = await started();
+    const listening = h.controller.listen();
+    expect(await pending(listening)).toBe(true);
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }], true);
+    const result = await report(listening);
+    expect(result.turn).toBe('programmer');
+    expect(result.events).toEqual([
+      { kind: 'edit', file: 'a.ts', diff: 'a.ts: a -> ab', by: 'programmer' },
+      { kind: 'turn', to: 'programmer' },
+    ]);
+    expect(h.controller.turn).toBe('programmer');
+    h.controller.userEdit(A, 'ab', 'abc', [{ offset: 2, deleteLength: 0, text: 'c' }], true);
+    expect(posted(h).filter((event) => event.type === 'turn' && event.to === 'programmer')).toHaveLength(1);
+  });
+
+  it('AutoTakeTurn: defers a reentrant report until interruption completes', async () => {
+    const h = await started();
+    h.controller.requestAttention();
+    await settle();
+    const listening = h.controller.listen();
+    expect(await pending(listening)).toBe(true);
+    let eventsDuringRelease: unknown;
+    h.controller.onDiagnostic = (event) => {
+      if (event.kind === 'pause' && !event.paused) {
+        h.controller.userMessage('A question');
+        eventsDuringRelease = h.controller.saved?.events;
+      }
+    };
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }], true);
+    expect(eventsDuringRelease).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'turn', to: 'programmer' })]));
+    expect(noReceipts((await report(listening)).events)).toEqual([
+      { kind: 'edit', file: 'a.ts', diff: 'a.ts: a -> ab', by: 'programmer' },
+      { kind: 'turn', to: 'programmer' },
+      { kind: 'message', text: 'A question' },
+    ]);
+  });
+
+  it('AutoTakeTurn: does not publish a stale turn after a reentrant handback', async () => {
+    const h = await started();
+    h.controller.requestAttention();
+    await settle();
+    h.controller.onDiagnostic = (event) => {
+      if (event.kind === 'pause' && !event.paused) h.controller.handBack();
+    };
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }], true);
+    expect(h.controller.turn).toBe('agent');
+    expect(posted(h)).not.toContainEqual({ type: 'turn', to: 'programmer' });
+  });
+
+  it('AutoTakeTurn: a disabled or no-op edit does not change turn', async () => {
+    const h = await started();
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }]);
+    expect(h.controller.turn).toBe('agent');
+    h.controller.userEdit(A, 'ab', 'ab', [{ offset: 0, deleteLength: 0, text: '' }], true);
+    expect(h.controller.turn).toBe('agent');
+  });
+
+  it('AutoTakeTurn: preserves manual pause and does not take over a suspended session', async () => {
+    const h = await started();
+    h.controller.pause();
+    h.controller.userEdit(A, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }], true);
+    expect(h.controller.turn).toBe('programmer');
+    expect(h.controller.isPaused).toBe(true);
+    h.controller.handBack();
+    h.controller.disconnect();
+    h.controller.userEdit(A, 'ab', 'abc', [{ offset: 2, deleteLength: 0, text: 'c' }], true);
+    expect(h.controller.turn).toBe('agent');
+  });
+
+  it('HandHelp: a programmer-turn hand sends one ordinary hint request with a safe cursor', async () => {
+    const h = harness();
+    await h.controller.start('A task.', ROOT);
+    h.controller.setNavigatorCommentary('silent');
+    await report(h.controller.listen());
     h.controller.takeTurn();
     await report(h.controller.listen());
+    vi.spyOn(h.editor, 'programmerCursor').mockReturnValue({ file: A, line: 4, column: 3 });
     const listening = h.controller.listen();
     h.controller.requestAttention();
-    await settle();
-    const grant = await report(listening);
-    h.controller.restore(grant);
-    expect((await report(h.controller.listen())).navigator?.wakeReason).toBe('hand_raised');
-    h.controller.userMessage('Done.');
-    await report(h.controller.listen());
-    h.controller.requestAttention();
-    await settle();
-    expect((await report(h.controller.listen())).navigator?.wakeReason).toBe('hand_raised');
-    h.controller.restore(grant);
+    const help = await report(listening);
+    expect(help.navigator?.wakeReason).toBe('message');
+    expect(help.navigator?.programmerCursor).toEqual({ file: 'a.ts', line: 4, column: 3 });
+    expect(noReceipts(help.events)).toEqual([{ kind: 'message', text: 'Can you give me a hint here? (a.ts:4:3)' }]);
+    expect(h.controller.turn).toBe('programmer');
+    expect(h.controller.isPaused).toBe(false);
+    h.controller.restore(help);
+    const replay = await report(h.controller.listen());
+    expect(replay.events).toEqual(help.events);
+    expect(posted(h)).not.toContainEqual({ type: 'say', text: "What's up?" });
+    expect(posted(h)).not.toContainEqual({ type: 'attention', state: 'requested' });
     const next = h.controller.listen();
     expect(await pending(next)).toBe(true);
-    h.controller.userMessage('Next.');
-    expect((await report(next)).navigator?.wakeReason).toBe('message');
+    h.controller.requestAttention();
+    expect(noReceipts((await report(next)).events)).toEqual([{ kind: 'message', text: 'Can you give me a hint here? (a.ts:4:3)' }]);
+  });
+
+  it('HandHelp: avoids unsafe or missing cursor locations and preserves a manual pause', async () => {
+    const h = harness();
+    await h.controller.start('A task.', ROOT);
+    h.controller.takeTurn();
+    await report(h.controller.listen());
+    h.controller.pause();
+    for (const cursor of [
+      undefined,
+      { file: '/outside/file.ts', line: 1, column: 1 },
+      { file: '/project/bad\nfile.ts', line: 1, column: 1 },
+      { file: '/project/bad\u0085file.ts', line: 1, column: 1 },
+    ]) {
+      vi.spyOn(h.editor, 'programmerCursor').mockReturnValue(cursor);
+      const listening = h.controller.listen();
+      h.controller.requestAttention();
+      const help = await report(listening);
+      expect(noReceipts(help.events)).toEqual([{ kind: 'message', text: 'Can you give me a hint here?' }]);
+      expect(help.paused).toEqual(['programmer']);
+    }
   });
 
   it('reports navigator timeout elapsed and the current programmer cursor', async () => {
@@ -1627,20 +1792,6 @@ describe('listen', () => {
       elapsedMs: 10_000,
       programmerCursor: { file: 'a.ts', line: 4, column: 3 },
     });
-  });
-
-  it('reports a granted raised hand once to a waiting navigator', async () => {
-    const h = await started();
-    h.controller.takeTurn();
-    await report(h.controller.listen());
-    const listening = h.controller.listen();
-    h.controller.requestAttention();
-    await settle();
-    expect((await report(listening)).navigator?.wakeReason).toBe('hand_raised');
-    const next = h.controller.listen();
-    expect(await pending(next)).toBe(true);
-    h.controller.userMessage('Here.');
-    expect((await report(next)).navigator?.wakeReason).toBe('message');
   });
 
   it('reports a typing pause after a timeout already delivered the edit', async () => {
@@ -1909,6 +2060,21 @@ describe('message receipts (#117)', () => {
     expect(posted(h).filter((e) => e.type === 'receipt')).toEqual([{ type: 'receipt', ids: [1], received: true }]);
   });
 
+  it('Reload: keeps receipt identities already allocated by the same controller', async () => {
+    const h = await started();
+    const saved = h.controller.saved;
+    if (saved === undefined) throw new Error('Missing saved session');
+    h.controller.userMessage('May have been seen.');
+    h.controller.restore(await h.controller.listen(), /* mayRepeat= */ true);
+    await h.controller.end();
+    h.controller.revive(saved);
+    await h.controller.start();
+    h.controller.userMessage('New message.');
+    const restoredReport = await h.controller.listen();
+    h.controller.restore(restoredReport);
+    expect(posted(h).findLast((e) => e.type === 'receipt')).toEqual({ type: 'receipt', ids: [2], received: false });
+  });
+
   it('Reload: saves the next receipt and never reuses one after a reload', async () => {
     const h = await started();
     h.controller.userMessage('Kept.');
@@ -2159,6 +2325,7 @@ describe('pause and resume', () => {
     expect(h.controller.isPaused).toBe(true);
     expect(h.controller.isAttentionGranted).toBe(true);
     expect(narration.attentionCue).toHaveBeenCalledOnce();
+    expect(posted(h)).toContainEqual({ type: 'say', text: "What's up?" });
     h.controller.resume();
     expect(h.controller.isPaused).toBe(false);
     expect(h.controller.isAttentionGranted).toBe(false);
@@ -2179,6 +2346,46 @@ describe('pause and resume', () => {
     resolve();
     await waiting;
     expect(posted(h)).not.toContainEqual({ type: 'attention', state: 'granted' });
+  });
+
+  it('HandHelp: taking the turn cancels a pending grant without a late cue', async () => {
+    const h = await started();
+    const speech = Promise.withResolvers<void>();
+    const finish = holdPlay();
+    await report(h.controller.step(SAY));
+    h.controller.requestAttention();
+    const currentStage = stage();
+    if (currentStage.attentionBoundary === undefined) throw new Error('Missing boundary');
+    const boundary = currentStage.attentionBoundary(speech.promise);
+    h.controller.takeTurn();
+    speech.resolve();
+    finish();
+    await boundary;
+    await settle();
+    expect(h.controller.turn).toBe('programmer');
+    expect(h.controller.isPaused).toBe(false);
+    expect(posted(h)).not.toContainEqual({ type: 'say', text: "What's up?" });
+  });
+
+  it('HandHelp: taking the turn releases an already granted attention hold', async () => {
+    const h = await started();
+    h.controller.requestAttention();
+    await settle();
+    expect(h.controller.isAttentionGranted).toBe(true);
+    h.controller.takeTurn();
+    expect(h.controller.isAttentionGranted).toBe(false);
+    expect(h.controller.isPaused).toBe(false);
+  });
+
+  it('HandHelp: a session closed while releasing attention cannot take the turn', async () => {
+    const h = await started();
+    h.controller.requestAttention();
+    await settle();
+    h.controller.onDiagnostic = (event) => {
+      if (event.kind === 'pause' && !event.paused) h.controller.endSession();
+    };
+    h.controller.takeTurn();
+    expect(posted(h)).not.toContainEqual({ type: 'turn', to: 'programmer' });
   });
 
   it('Attention: an ordinary action boundary does not wait', async () => {
@@ -3072,11 +3279,8 @@ describe('live navigator commentary notice', () => {
 
   it('reports an active attention grant in a settings notice', async () => {
     const h = await started();
-    h.controller.takeTurn();
-    await report(h.controller.listen());
     h.controller.requestAttention();
     await settle();
-    await report(h.controller.listen());
     h.controller.setNavigatorCommentary('quiet');
     expect((await report(h.controller.listen())).paused).toEqual(['attention']);
   });

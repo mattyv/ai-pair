@@ -160,14 +160,15 @@ interface Harness {
     set: ReturnType<typeof vi.fn<(value: 'newestFirst' | 'oldestFirst') => void>>;
   };
   navigatorCommentary: {
-    get: ReturnType<typeof vi.fn<() => 'quiet' | 'helpful' | 'coach'>>;
-    set: ReturnType<typeof vi.fn<(value: 'quiet' | 'helpful' | 'coach') => void>>;
+    get: ReturnType<typeof vi.fn<() => 'silent' | 'quiet' | 'helpful' | 'coach'>>;
+    set: ReturnType<typeof vi.fn<(value: 'silent' | 'quiet' | 'helpful' | 'coach') => void>>;
   };
   replyBehavior: {
     get: ReturnType<typeof vi.fn<() => 'interrupt' | 'finishAction'>>;
     set: ReturnType<typeof vi.fn<(value: 'interrupt' | 'finishAction') => void>>;
   };
   pauseOnScroll: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
+  autoTakeTurnOnEdit: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   hostedEnabled: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   terminalSettings: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
   commandApprovalSound: { get: ReturnType<typeof vi.fn<() => boolean>>; set: ReturnType<typeof vi.fn<(value: boolean) => void>> };
@@ -251,14 +252,15 @@ function harness(
     set: vi.fn<(value: 'newestFirst' | 'oldestFirst') => void>(),
   };
   const navigatorCommentary = {
-    get: vi.fn<() => 'quiet' | 'helpful' | 'coach'>(() => 'helpful'),
-    set: vi.fn<(value: 'quiet' | 'helpful' | 'coach') => void>(),
+    get: vi.fn<() => 'silent' | 'quiet' | 'helpful' | 'coach'>(() => 'helpful'),
+    set: vi.fn<(value: 'silent' | 'quiet' | 'helpful' | 'coach') => void>(),
   };
   const replyBehavior = {
     get: vi.fn<() => 'interrupt' | 'finishAction'>(() => 'interrupt'),
     set: vi.fn<(value: 'interrupt' | 'finishAction') => void>(),
   };
   const pauseOnScroll = { get: vi.fn(() => true), set: vi.fn<(value: boolean) => void>() };
+  const autoTakeTurnOnEdit = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
   const hostedEnabled = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
   const terminalSettings = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
   const commandApprovalSound = { get: vi.fn(() => false), set: vi.fn<(value: boolean) => void>() };
@@ -353,6 +355,7 @@ function harness(
       starter,
       hosted,
       hostedEnabled,
+      autoTakeTurnOnEdit,
       copyDiagnostics,
       requireCommandApproval,
       ...(omitWorkerSettings ? {} : { workerVisibility, workerEnabled, workerModel }),
@@ -387,6 +390,7 @@ function harness(
     navigatorCommentary,
     terminalSettings,
     pauseOnScroll,
+    autoTakeTurnOnEdit,
     hostedEnabled,
     commandApprovalSound,
     showTerminal,
@@ -983,6 +987,7 @@ describe('receive', () => {
       { type: 'workerActive' },
       { type: 'showTerminals', value: false },
       { type: 'pauseOnScroll', value: true },
+      { type: 'autoTakeTurnOnEdit', value: false },
       { type: 'hostedEnabled', value: false },
       { type: 'speed', value: SPEEDS[1] },
       { type: 'readingSpeed', value: SPEEDS[2] },
@@ -1189,6 +1194,19 @@ describe('receive', () => {
     expect(view.posted).toContainEqual({ type: 'hostedEnabled', value: true });
     panel.showHostedEnabled(true);
     expect(view.posted).toContainEqual({ type: 'hostedEnabled', value: true });
+  });
+
+  it('replays and validates automatic turn taking intent', () => {
+    const { panel, autoTakeTurnOnEdit } = harness();
+    const view = open(panel);
+    view.send({ type: 'ready' });
+    expect(view.posted).toContainEqual({ type: 'autoTakeTurnOnEdit', value: false });
+    view.send({ type: 'autoTakeTurnOnEdit', value: true });
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    view.send({ type: 'autoTakeTurnOnEdit', value: 'yes' } as unknown as FromPanel);
+    expect(autoTakeTurnOnEdit.set.mock.calls).toEqual([[true]]);
+    panel.showAutoTakeTurnOnEdit(true);
+    expect(view.posted).toContainEqual({ type: 'autoTakeTurnOnEdit', value: true });
   });
 
   it('synchronizes and validates pause-on-scroll intent', () => {

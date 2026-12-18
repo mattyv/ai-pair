@@ -41,3 +41,24 @@ it('delivers calm correction guidance and neutral spoken delivery', () => {
   const narration = guide.split('## Narration')[1]?.split('\n## ')[0];
   expect(narration).toMatch(/correction[\s\S]*`neutral`/i);
 });
+
+it('delivers silent navigator guidance with direct request and handback exceptions', () => {
+  const guide = agentGuide(readFileSync('AGENT_GUIDE.md', 'utf8'));
+  expect(guide).toMatch(/Silent[\s\S]*no unsolicited[\s\S]*pointing/);
+  expect(guide).toMatch(/answer direct questions and requests[\s\S]*handback normally/);
+});
+
+it('guides a hand help request without taking the programmer turn', () => {
+  const guide = agentGuide(readFileSync('AGENT_GUIDE.md', 'utf8'));
+  expect(guide).toMatch(/asks for a hint while driving[\s\S]*answer even in Silent/);
+  expect(guide).toMatch(/one concrete, useful hint[\s\S]*one focused\s+question/);
+  expect(guide).toMatch(/Keep the programmer's turn; do not edit/);
+});
+
+it('keeps forwarded Claude output distinct from worker activity', () => {
+  const guide = agentGuide(readFileSync('AGENT_GUIDE.md', 'utf8'));
+  expect(guide).toMatch(/Claude Code worker[\s\S]*harness exposes its public output/);
+  expect(guide).toContain('never invent a transcript');
+  expect(guide).toContain('separately labeled activity');
+  expect(guide).toContain('only when the programmer wants to delegate');
+});

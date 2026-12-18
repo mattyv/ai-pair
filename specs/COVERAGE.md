@@ -21,8 +21,8 @@ Code goes without a spec for one of these reasons:
 
 | Functions | Spec |
 |---|---|
-| `step`, `listen`, `block`, `finishCall`, `callReady`, `ready`, `pump`, `update`, `serialize` | `Serialize`, `Controller`, `NavigatorCommentary` (final projection), `NavigatorFollowup`, `CommandTracking` |
-| `setNavigatorCommentary` | `NavigatorCommentary` |
+| `step`, `listen`, `block`, `finishCall`, `callReady`, `ready`, `pump`, `update`, `serialize` | `Serialize`, `Controller`, `NavigatorCommentary` (final projection), `SilentNavigator`, `NavigatorFollowup`, `CommandTracking` |
+| `setNavigatorCommentary` | `NavigatorCommentary`, `SilentNavigator` |
 | `grantWorker`, `revokeWorker`, `workerStep`, worker playback settlement and main edit admission | `WorkerDriver`; controller unit tests and packaged `integration_worker.ts` |
 | `workerRead`, `workerDone`, worker report delivery | `WorkerAttachment`, `BackgroundWorker`; separate relay links in `scripted_agent.e2e.test.ts` |
 | `workerProgress`, `workerNotice`, worker notice projection and restore | `WorkerNotice`; controller unit tests and scripted relay wake-up |
@@ -33,8 +33,8 @@ Code goes without a spec for one of these reasons:
 | `unnamedEdit` and its preflight in `step` | `BatchFile` (`EditRequiresNamed`) |
 | `selectedSpeech` and admission in `step`; pause, resume and cancellation propagation | `Narration` (`Admit`, `Pause`, `Resume`, `Reply`); reminder counting and reporting: `SpeechReminder` |
 | `interrupt`, `discard`, `interrupting`, `userInterrupt`, `userMessage`, `flushDeferred` | `Controller` (`Interrupt`), `Actions` (`Interrupt`); deferred replies: `DeferredMessage`; a reply's pauses ending before a waiting listen is answered (`userMessage` and `handBack` with `resume`): `ReplyReport` (`SendReply`) |
-| `userEdit` | `EditorAdapter`, `Navigator` (the programmer's turn), `Player` (`TypeBefore`, `TypeAfter`: the interrupt in the agent's turn) |
-| navigator notice generation, `finishCall` and `restore` | `Navigator`, `Attention`, `ListenGrace`; timeout retention and canceled notice redelivery: controller and scripted MCP regressions |
+| `userEdit` | `EditorAdapter`, `Navigator`, `SilentNavigator` (the programmer's turn), `AutoTakeTurn`, `Player` (`TypeBefore`, `TypeAfter`: the interrupt in the agent's turn) |
+| navigator notice generation, `finishCall` and `restore` | `Navigator`, `ListenGrace`; timeout retention and canceled notice redelivery: controller and scripted MCP regressions |
 | `otherEdit`, `recordEdit` | `Reload`, `Rehearsal`, `EditEvents` |
 | `takeTurn`, `handBack`, `turn` | `Turns` |
 | `pause`, `resume`, `isPaused` | `Timeline`; `resume`'s `reveal`: `Scroll`, a stale point, and the reply's resume without one: `PointFocus` |
@@ -326,3 +326,6 @@ tests rather than modeled.
 | `RemoteFacepalm.requestControl`, `finishControl`, `failControl`, `accept`, `pageChanged` | `FacepalmSettingsControl` and `FacepalmSettingsNotice`: page/request correlation, bounded settlement and stale notice rejection |
 | `CompanionFacepalm.accept`, `report` | `FacepalmSettingsControl` and `FacepalmSettingsNotice`: passive local inspection, asynchronous local launch and bounded diagnostics |
 | `CompanionSession.shutdown` | `LocalFacepalm`: physical retirement barrier; output-channel ownership follows the same single shutdown |
+
+`HandHelp` maps the turn-specific hand shortcut to the ordinary message and
+receipt path, and preserves the independent manual pause.

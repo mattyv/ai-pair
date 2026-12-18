@@ -530,7 +530,12 @@ export class VsCodeEditor implements EditorPort, vscode.Disposable {
     }
 
     if (this.byProgrammer(event, after)) {
-      this.controller().userEdit(file, before, after, changes);
+      const autoTakeTurn: unknown = vscode.workspace.getConfiguration('aiPair').get('autoTakeTurnOnEdit');
+      if (autoTakeTurn === true && vscode.window.activeTextEditor?.document === doc && event.reason === undefined && before !== after) {
+        this.controller().userEdit(file, before, after, changes, /* autoTakeTurn= */ true);
+      } else {
+        this.controller().userEdit(file, before, after, changes);
+      }
     } else {
       this.controller().otherEdit(file, before, after, changes);
     }

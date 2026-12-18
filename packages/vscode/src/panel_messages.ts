@@ -89,6 +89,7 @@ export type FromPanel =
   | { type: 'chatOrder'; value: ChatOrder }
   | { type: 'showTerminals'; value: boolean }
   | { type: 'pauseOnScroll'; value: boolean }
+  | { type: 'autoTakeTurnOnEdit'; value: boolean }
   | { type: 'hostedEnabled'; value: boolean }
   | { type: 'commandApprovalSound'; value: boolean }
   | { type: 'revokeCommandApprovals' }
@@ -140,6 +141,7 @@ export type ToPanel =
   | { type: 'workerActive'; id?: number }
   | { type: 'showTerminals'; value: boolean }
   | { type: 'pauseOnScroll'; value: boolean }
+  | { type: 'autoTakeTurnOnEdit'; value: boolean }
   | { type: 'hostedEnabled'; value: boolean }
   | { type: 'commandApprovalSound'; value: boolean }
   | { type: 'commandApprovals'; all: boolean; count: number; confirmationRequired: boolean }

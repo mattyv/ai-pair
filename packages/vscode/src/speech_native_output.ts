@@ -1,7 +1,9 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcessByStdio } from 'node:child_process';
+import { closeSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import type { OutputDiscovery } from './speech_output_router';
 import type { OutputDevice } from './speech_output_types';
+import { openSpeechLock } from './speech_lock';
 
 const LIMIT = 1_948_844;
 const MIN_WAV = 44;
@@ -9,6 +11,8 @@ const MAX_DEVICES = 64;
 const MAX_LABEL = 200;
 const MARKER_BUFFER = 256;
 const START_TIMEOUT = 5000;
+const LOCK_WAIT_SECONDS = 30;
+const LOCKED_START_TIMEOUT = 35_000;
 const NAME = /^[a-zA-Z0-9_.:-]{1,200}$/;
 const STREAMING = 'stream state changed paused -> streaming';
 
@@ -112,22 +116,38 @@ export class NativeOutputDriver {
     if (this.job !== undefined || !NAME.test(name) || wav.length < MIN_WAV || wav.length > LIMIT) return false;
     let child: NativeChild;
     try {
-      child =
-        this.options.spawn?.() ??
-        spawn(
-          'setpriv',
-          [
-            '--pdeathsig=KILL',
-            '--',
-            'pw-play',
-            '--verbose',
-            `--target=${name}`,
-            '--latency=50ms',
-            '--properties={ node.dont-fallback=true node.dont-reconnect=true node.dont-move=true }',
-            '-',
-          ],
-          { stdio: ['pipe', 'ignore', 'pipe'], env: { ...process.env, LC_ALL: 'C' } },
-        );
+      if (this.options.spawn !== undefined) {
+        child = this.options.spawn();
+      } else {
+        // specs/SharedSpeechLock.tla, Acquire: the child obtains the validated shared inode.
+        const fd = openSpeechLock();
+        try {
+          const spawned = spawn(
+            'setpriv',
+            [
+              '--pdeathsig=KILL',
+              '--',
+              'flock',
+              '--exclusive',
+              '--no-fork',
+              `--timeout=${LOCK_WAIT_SECONDS}`,
+              '/proc/self/fd/3',
+              'pw-play',
+              '--verbose',
+              `--target=${name}`,
+              '--latency=50ms',
+              '--properties={ node.dont-fallback=true node.dont-reconnect=true node.dont-move=true }',
+              '-',
+            ],
+            { stdio: ['pipe', 'ignore', 'pipe', fd], env: { ...process.env, LC_ALL: 'C' } },
+          );
+          // Node creates stdin and stderr for the two explicit 'pipe' entries.
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Node's four-entry stdio overload loses these pipe types.
+          child = spawned as ChildProcessByStdio<Writable, null, Readable>;
+        } finally {
+          closeSync(fd);
+        }
+      }
     } catch {
       return false;
     }
@@ -140,7 +160,7 @@ export class NativeOutputDriver {
       ready: false,
       failed: false,
       tail: '',
-      remaining: START_TIMEOUT,
+      remaining: LOCKED_START_TIMEOUT,
       deadline: 0,
     };
     this.job = job;
@@ -158,6 +178,7 @@ export class NativeOutputDriver {
     });
     child.once('close', (code) => {
       if (this.job !== job) return;
+      // specs/SharedSpeechLock.tla, Reap: close proves the locked process retired.
       this.clear(job);
       this.job = undefined;
       if (job.stopped || job.failed) return;
@@ -177,6 +198,7 @@ export class NativeOutputDriver {
     const job = this.job;
     if (job === undefined || job.stopped || job.failed) return;
     if (action === 'stop') {
+      // specs/SharedSpeechLock.tla, Cancel: retain ownership until close.
       job.stopped = true;
       this.clear(job);
       job.child.kill('SIGKILL');
