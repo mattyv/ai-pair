@@ -97,6 +97,49 @@ async function observerPaths(api: Api, root: string): Promise<void> {
   const grantedEvent: PanelEvent = { type: 'attention', state: 'granted' };
   const offered: PanelEvent = { type: 'say', text: "What's up?" };
   try {
+    // A closed session cannot receive an attention grant after the pending boundary resumes.
+    await controller.start('closed before grant', root);
+    posted.length = 0;
+    controller.requestAttention();
+    controller.endSession();
+    await sleep(POLL_MS);
+    assert.ok(!shown(grantedEvent));
+
+    // A synchronous observer can close a session while taking the turn releases attention.
+    await controller.start('closed during release', root);
+    controller.requestAttention();
+    await until(() => controller.isAttentionGranted, 'attention grant before release');
+    controller.onDiagnostic = (event) => {
+      if (event.kind === 'pause' && !event.paused) controller.endSession();
+    };
+    controller.takeTurn();
+    assert.equal(controller.isActive, false);
+    controller.onDiagnostic = undefined;
+
+    // A reentrant message during automatic turn-taking must wait for the edit and turn.
+    await controller.start('reentrant edit', root);
+    controller.requestAttention();
+    await until(() => controller.isAttentionGranted, 'attention grant before edit');
+    const listening = controller.listen();
+    controller.onDiagnostic = (event) => {
+      if (event.kind === 'pause' && !event.paused) controller.userMessage('Reentrant question');
+    };
+    controller.userEdit(path.join(root, 'reentrant.txt'), 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }], true);
+    const editReport = await listening;
+    assert.deepEqual(editReport.events.map((event) => event.kind), ['edit', 'turn', 'message']);
+    controller.onDiagnostic = undefined;
+    controller.endSession();
+
+    // A commentary notice during a granted hold carries the attention pause.
+    await controller.start('commentary while held', root);
+    controller.requestAttention();
+    await until(() => controller.isAttentionGranted, 'attention grant before commentary');
+    controller.setNavigatorCommentary('silent');
+    const notice = await controller.listen();
+    assert.deepEqual(notice.paused, ['attention']);
+    controller.endSession();
+    controller.setNavigatorCommentary('helpful');
+
     // A diagnostic observer that ends the session as the hold is reported: nothing is granted to it.
     await controller.start('observer ends', root);
     posted.length = 0;
@@ -450,6 +493,11 @@ export async function attentionPaths(api: Api, root: string): Promise<void> {
       await linked('listen');
       controller.takeTurn();
       await linked('listen');
+      // Changing modes while the programmer holds the turn re-arms and then cancels the navigator.
+      controller.setNavigatorCommentary('helpful');
+      assert.ok((await linked('listen')).commentaryChanged !== undefined);
+      controller.setNavigatorCommentary('silent');
+      assert.ok((await linked('listen')).commentaryChanged !== undefined);
       const silentFile = file('silent-navigator.txt');
       controller.userEdit(silentFile, 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }]);
       const timeout = await linked('listen');
