@@ -298,9 +298,9 @@ describe('navigator report schema', () => {
   });
 });
 
-it('accepts only the three navigator commentary preferences on reports', () => {
+it('accepts only the four navigator commentary preferences on reports', () => {
   const base = { batches: [], events: [], turn: 'agent' };
-  for (const navigatorCommentary of ['quiet', 'helpful', 'coach']) {
+  for (const navigatorCommentary of ['silent', 'quiet', 'helpful', 'coach']) {
     expect(REPORT_SCHEMA.parse({ ...base, navigatorCommentary }).navigatorCommentary).toBe(navigatorCommentary);
   }
   expect(REPORT_SCHEMA.safeParse({ ...base, navigatorCommentary: 'loud' }).success).toBe(false);

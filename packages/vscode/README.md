@@ -1,7 +1,7 @@
 # AI Pair
 
-With Remote SSH, install AI Pair 0.60.2 on the remote host and AI Pair Local
-Audio 0.60.2 locally. Install and turn on Facepalm on the local machine, then
+With Remote SSH, install AI Pair 0.63.2 on the remote host and AI Pair Local
+Audio 0.63.2 locally. Install and turn on Facepalm on the local machine, then
 run `facepalm-daemon approve ai-pair` there. Pair Settings shows the local
 Facepalm status and opens its local settings. This works with speech disabled,
 cloud speech, or local speech. Camera frames and approval tokens stay local;
@@ -27,7 +27,7 @@ unknown, Pair submits the original command. Bash trap/debug context and
 error line numbers can differ; normal shell state and exit status are kept.
 
 On Windows and Linux, the defaults are **Alt+Q** to pause or resume,
-**Alt+W** to raise or lower your hand, and **Ctrl+Alt+Space** to
+**Alt+W** to raise or lower your hand or ask for help, and **Ctrl+Alt+Space** to
 focus Reply. A granted hand shortcut focuses Reply. On macOS, the defaults
 are **Ctrl+Shift+Q**, **Ctrl+Shift+W**,
 and **Ctrl+Shift+Space**, respectively. Pair Settings opens VS
@@ -43,9 +43,26 @@ it again while waiting to lower your hand; once the floor is yours, press it
 to focus Reply. The panel shows "What's up?" and, when speech is available,
 plays the same cue. Other pauses still apply.
 
+Pair Settings offers **Take my turn when I start typing**, off by default.
+When enabled, an eligible edit in the active editor takes your turn during a
+live session. Undo, redo, tracked Pair edits and changes outside the active
+editor do not automatically take it. Some edits from other extensions may be
+attributed to you because VS Code does not identify every change author. Hand
+back returns control to the agent; the button is yellow while you hold the turn.
+
+While you hold the turn, the hand button and its shortcut ask the agent for
+one hint about your current work. The agent may ask one focused question when
+the context is unclear. You keep the turn, including in Silent mode.
+
 To recall a recent sent reply, put the caret at the start of Reply and press
 Up. Down returns toward your unsent draft. Edit a recalled reply and press Enter
 to send it; history lasts until the panel page reloads.
+
+On Linux, supported native playback coordinates with mcp-tts through its
+per-user speech lock when both use the same cache directory. A busy lock can
+wait up to 30 seconds; cancellation stops the wait. The lock stays held while
+playback is paused and until the player exits. It does not serialize browser
+fallback or other audio applications, and it does not promise a queue order.
 
 The fixed voice prompt is generated on first use and cached in memory, without
 conversation history. Relevant voice, synthesis, privacy or credential changes
@@ -73,13 +90,17 @@ read, subject to the existing line-staleness and exact-text checks. Deleted
 and omitted lines do not count as seen.
 
 In Pair Settings, **Navigator commentary** controls how much the agent comments
-while you take a turn: **Quiet** for important issues and direct answers,
+while you take a turn: **Silent** for direct requests only, **Quiet** for
+important issues and direct answers,
 **Helpful** (default) for a first-pause acknowledgement and useful observations,
 or **Coach** for more explanation and connections to earlier work. The choice
-persists. Changing it wakes a waiting MCP `listen` immediately; if the agent
+persists. Silent suppresses typing-pause wakeups; on other reports it guides
+the agent, which may not follow it. Changing it wakes a waiting MCP `listen`
+immediately; if the agent
 is busy, its next `listen` returns with the update. Current speech and queued
-actions keep playing. Explicit conversation requests take precedence for that
-session. This guides
+actions keep playing. Direct requests are answered in every mode. Ongoing
+commentary while writing
+requires changing Silent to another mode. This guides
 both text and spoken comments; the speaker control independently enables or
 mutes audio. The model still decides whether an observation is useful.
 

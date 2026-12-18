@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.63.2
+
+- Show worker activity separately from forwarded messages in the Worker tab.
+
+## 0.63.1
+
+- Coordinate Linux native speech playback with the local mcp-tts speech lock.
+
+## 0.63.0
+
+- Add opt-in automatic turn taking when you start typing in the active editor.
+- Highlight Hand back in yellow during your turn.
+
+## 0.62.0
+
+- Ask for a hint with the hand button or shortcut while you hold the turn.
+
+## 0.61.0
+
+- Add Silent navigator commentary for direct requests only during your turn.
+
 ## 0.60.2
 
 -   Guide hosted and spoken pairing responses to stay calm and direct after

@@ -31,6 +31,14 @@ export async function settingRoundTripPaths(api: Api): Promise<void> {
   await until(() => settings().get('chatOrder') === 'oldestFirst', 'the chat order was not saved');
   await settings().update('chatOrder', undefined, global);
 
+  const autoTurnBefore = settings().inspect('autoTakeTurnOnEdit')?.globalValue;
+  try {
+    api.panelMessage({ type: 'autoTakeTurnOnEdit', value: true });
+    await until(() => settings().get('autoTakeTurnOnEdit') === true, 'automatic turn taking was not saved');
+  } finally {
+    await settings().update('autoTakeTurnOnEdit', autoTurnBefore, global);
+  }
+
   const pauseBefore = settings().inspect('pauseOnScroll')?.globalValue;
   try {
     api.panelMessage({ type: 'pauseOnScroll', value: false });
@@ -88,9 +96,11 @@ export async function settingRoundTripPaths(api: Api): Promise<void> {
       [{ type: 'codePlayback', value: 'lines' }, 'code display'],
       [{ type: 'replyBehavior', value: 'finishAction' }, 'reply behavior'],
       [{ type: 'navigatorCommentary', value: 'quiet' }, 'navigator commentary'],
+      [{ type: 'navigatorCommentary', value: 'silent' }, 'navigator commentary'],
       [{ type: 'chatOrder', value: 'oldestFirst' }, 'chat order'],
       [{ type: 'showTerminals', value: true }, 'show terminals'],
       [{ type: 'pauseOnScroll', value: false }, 'pause on scroll'],
+      [{ type: 'autoTakeTurnOnEdit', value: true }, 'take my turn when typing'],
       [{ type: 'hostedEnabled', value: settings().get('conversation.enabled') !== true }, 'Codex chat'],
       [{ type: 'commandApprovalSound', value: true }, 'command approval sound'],
       [{ type: 'workerEnabled', value: workerBefore.enabled !== true }, 'worker enabled'],
@@ -99,9 +109,10 @@ export async function settingRoundTripPaths(api: Api): Promise<void> {
       [{ type: 'workerVisibility', value: workerBefore.visibility === 'everything' ? 'off' : 'everything' }, 'worker visibility'],
     ];
     for (const [message, label] of changes) {
+      const before = errors.length;
       api.panelMessage(message);
       const expected = `Could not save the ${label} setting.`;
-      await until(() => errors.includes(expected), `no warning for the ${label} setting`);
+      await until(() => errors.slice(before).includes(expected), `no new warning for the ${label} setting`);
     }
     assert.equal(settings().get('chatOrder'), 'newestFirst', 'a failed save changed the chat order');
     assert.equal(settings().get('conversation.enabled'), hostedStored, 'a failed save changed Codex chat');

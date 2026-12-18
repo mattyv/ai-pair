@@ -1666,6 +1666,9 @@ describe('panel settings', () => {
     if (!(select instanceof window.HTMLSelectElement)) throw new TypeError('Expected a select');
     send({ type: 'navigatorCommentary', value: 'quiet' });
     expect(select.value).toBe('quiet');
+    select.value = 'silent';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(posted()).toContainEqual({ type: 'navigatorCommentary', value: 'silent' });
     select.value = 'coach';
     select.dispatchEvent(new window.Event('change', { bubbles: true }));
     expect(posted()).toContainEqual({ type: 'navigatorCommentary', value: 'coach' });
@@ -3933,6 +3936,42 @@ it('requests and cancels attention from the hand button using the owner snapshot
   expect(hand.classList.contains('on')).toBe(false);
 });
 
+it('offers help without focusing reply while the programmer has the turn', () => {
+  start();
+  send({ type: 'state', state: 'listening', turn: 'programmer', paused: false });
+  const hand = element('attention');
+  expect(hand.getAttribute('aria-label')).toBe('Ask for help');
+  expect(hand.dataset.tip).toContain('Ask for help');
+  send({ type: 'attention', state: 'granted' });
+  expect(hand.getAttribute('aria-label')).toBe('Ask for help');
+  expect(document.activeElement).not.toBe(element('reply'));
+  hand.focus();
+  post.mockClear();
+  click(hand);
+  expect(posted()).toEqual([{ type: 'attention' }]);
+  expect(document.activeElement).toBe(hand);
+  send({ type: 'state', state: 'listening', turn: 'agent', paused: false });
+  expect(hand.getAttribute('aria-label')).toBe('Focus reply');
+});
+
+it('replays a programmer turn with a stale grant as help without focusing reply', () => {
+  send({
+    type: 'replay',
+    events: [
+      { type: 'session', active: true },
+      { type: 'attention', state: 'granted' },
+      { type: 'state', state: 'listening', turn: 'programmer', paused: false },
+    ],
+  });
+  const hand = element('attention');
+  expect(hand.getAttribute('aria-label')).toBe('Ask for help');
+  expect(hand.getAttribute('aria-pressed')).toBe('false');
+  expect(document.activeElement).not.toBe(element('reply'));
+  post.mockClear();
+  click(hand);
+  expect(posted()).toEqual([{ type: 'attention' }]);
+});
+
 it('plays the cue under the attention hold but respects an independent speech pause', async () => {
   const play = vi.fn<() => Promise<void>>().mockResolvedValue();
   class FakeAudio {
@@ -4030,6 +4069,8 @@ describe('shortcuts', () => {
     send({ type: 'attention', state: 'requested' });
     expect(element('attention').dataset.tip).toBe(`Lower hand (${MAC_MODIFIERS.control}${MAC_MODIFIERS.shift}W)`);
     send({ type: 'turn', to: 'programmer' });
+    send({ type: 'state', state: 'listening', turn: 'programmer', paused: false });
+    expect(element('attention').dataset.tip).toBe(`Ask for help (${MAC_MODIFIERS.control}${MAC_MODIFIERS.shift}W)`);
     expect(replyBox().placeholder).toBe(`Ask the agent${ELLIPSIS} (${MAC_MODIFIERS.control}${MAC_MODIFIERS.shift}Space)`);
   });
 
@@ -4064,6 +4105,59 @@ describe('worker activity projection', () => {
     expect(element('history').hidden).toBe(true);
     click(element('pair-tab'));
     expect(element('history').hidden).toBe(false);
+  });
+
+  it('shows actual activity separately from original replies even when Pair visibility is off', () => {
+    send({ type: 'workerEnabled', value: true });
+    send({ type: 'workerVisibility', value: 'off' });
+    expect(text('worker-empty')).toContain('Ask your agent to delegate an edit through AI Pair');
+    send({ type: 'workerActivity', id: 7, phase: 'started', text: 'Inspect code' });
+    send({ type: 'workerActivity', id: 7, phase: 'progress', text: 'Reading' });
+    send({ type: 'workerActivity', id: 7, phase: 'editing', text: 'Editing file' });
+    send({ type: 'workerActivity', id: 7, phase: 'completed', text: 'Finished' });
+    expect(text('worker-activity-history')).toContain('Inspect code');
+    expect(text('worker-activity-history')).toContain('Reading');
+    expect(text('worker-activity-history')).toContain('Editing file');
+    expect(text('worker-activity-history')).toContain('Finished');
+    expect(text('worker-history')).not.toContain('Reading');
+    expect(text('history')).not.toContain('Reading');
+    expect(element('worker-empty').hidden).toBe(true);
+  });
+
+  it('replays activity, honors order and clears it only for a new session', () => {
+    send({ type: 'chatOrder', value: 'oldestFirst' });
+    send({
+      type: 'replay',
+      events: [
+        { type: 'workerActivity', id: 3, phase: 'started', text: 'Brief one' },
+        { type: 'workerActivity', id: 3, phase: 'batchDone', text: 'Edit done' },
+        { type: 'workerActivity', id: 3, phase: 'stopped', text: 'Stopped safely' },
+      ],
+    });
+    expect(text('worker-activity-history')).toContain('Brief: Brief one');
+    expect(text('worker-activity-history')).toContain('Edit completed: Edit done');
+    expect(text('worker-activity-history')).toContain('Stopped: Stopped safely');
+    expect(text('worker-activity-history').indexOf('Brief one')).toBeLessThan(text('worker-activity-history').indexOf('Edit done'));
+    send({ type: 'chatOrder', value: 'newestFirst' });
+    expect(text('worker-activity-history').indexOf('Edit done')).toBeLessThan(text('worker-activity-history').indexOf('Brief one'));
+    send({ type: 'session', active: true, suspended: true });
+    expect(text('worker-activity-history')).toContain('Stopped safely');
+    send({ type: 'session', active: true, resumed: true });
+    expect(text('worker-activity-history')).toContain('Stopped safely');
+    send({ type: 'session', active: true });
+    expect(text('worker-activity-history')).toBe('');
+    expect(element('worker-empty').hidden).toBe(false);
+  });
+
+  it('explains a running worker without inventing activity and replaces reused worker IDs', () => {
+    send({ type: 'workerActive', id: 4 });
+    expect(text('worker-empty')).toContain('Worker is running');
+    expect(text('worker-activity-history')).toBe('');
+    send({ type: 'workerActive' });
+    send({ type: 'replay', events: [{ type: 'workerActivity', id: 4, phase: 'started', text: 'Old brief' }] });
+    send({ type: 'workerActivity', id: 4, phase: 'started', text: 'New brief' });
+    expect(text('worker-activity-history')).toContain('New brief');
+    expect(text('worker-activity-history')).not.toContain('Old brief');
   });
 
   it('groups activity by worker, shows running state, and requests cancellation', () => {
@@ -4576,5 +4670,16 @@ it('reflects and changes the hosted Codex preference', () => {
   checkbox.dispatchEvent(new window.Event('change', { bubbles: true }));
   expect(posted()).toContainEqual({ type: 'hostedEnabled', value: false });
   send({ type: 'hostedEnabled', value: false });
+  expect(checkbox.checked).toBe(false);
+});
+
+it('reflects and changes automatic turn taking', () => {
+  const checkbox = element('auto-take-turn-on-edit');
+  if (!(checkbox instanceof window.HTMLInputElement)) throw new TypeError('Expected a checkbox');
+  expect(checkbox.checked).toBe(false);
+  checkbox.checked = true;
+  checkbox.dispatchEvent(new window.Event('change', { bubbles: true }));
+  expect(posted()).toContainEqual({ type: 'autoTakeTurnOnEdit', value: true });
+  send({ type: 'autoTakeTurnOnEdit', value: false });
   expect(checkbox.checked).toBe(false);
 });

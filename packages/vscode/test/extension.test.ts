@@ -492,6 +492,7 @@ const fakes = vi.hoisted(() => {
     readonly speechPageIsReady = vi.fn(() => true);
     readonly showTerminalPreference = vi.fn();
     readonly showPauseOnScroll = vi.fn();
+    readonly showAutoTakeTurnOnEdit = vi.fn();
     readonly showHostedEnabled = vi.fn();
     readonly showCalibration = vi.fn();
     readonly showTimings = vi.fn();
@@ -516,6 +517,7 @@ const fakes = vi.hoisted(() => {
         workerModel: { get: (provider: 'codex' | 'claude') => string; set: (provider: 'codex' | 'claude', value: string) => void };
         workerVisibility: { get: () => 'milestones' | 'everything' | 'off'; set: (value: 'milestones' | 'everything' | 'off') => void };
         hostedEnabled: { get: () => boolean; set: (value: boolean) => void };
+        autoTakeTurnOnEdit: { get: () => boolean; set: (value: boolean) => void };
         controller: () => unknown;
         calibration: () => unknown;
         starter: unknown;
@@ -1436,6 +1438,13 @@ describe('activate', () => {
     changed('navigatorCommentary');
     expect(h.controller.setNavigatorCommentary).toHaveBeenLastCalledWith('quiet');
     expect(h.panel.showNavigatorCommentary).toHaveBeenLastCalledWith('quiet');
+    fakes.settings.set('navigatorCommentary', 'silent');
+    changed('navigatorCommentary');
+    expect(h.controller.setNavigatorCommentary).toHaveBeenLastCalledWith('silent');
+    expect(h.panel.showNavigatorCommentary).toHaveBeenLastCalledWith('silent');
+    h.panel.navigatorCommentary.set('silent');
+    expect(fakes.updated).toContainEqual(['navigatorCommentary', 'silent', 1]);
+    await settle();
     fakes.settings.set('navigatorCommentary', 'invalid');
     changed('navigatorCommentary');
     expect(h.controller.setNavigatorCommentary).toHaveBeenLastCalledWith('helpful');
@@ -1608,6 +1617,16 @@ describe('activate', () => {
         },
         () => {
           expect(h.panel.showHostedEnabled).toHaveBeenLastCalledWith(false);
+        },
+      ],
+      [
+        'autoTakeTurnOnEdit',
+        'take my turn when typing',
+        () => {
+          h.panel.wiring.autoTakeTurnOnEdit.set(true);
+        },
+        () => {
+          expect(h.panel.showAutoTakeTurnOnEdit).toHaveBeenLastCalledWith(false);
         },
       ],
       [
@@ -2418,6 +2437,18 @@ describe('activate', () => {
     expect(h.panel.wiring.hostedEnabled.get()).toBe(true);
   });
 
+  it('reads, saves and reflects automatic turn taking', () => {
+    const h = activated();
+    expect(h.panel.wiring.autoTakeTurnOnEdit.get()).toBe(false);
+    fakes.settings.set('autoTakeTurnOnEdit', true);
+    changed('autoTakeTurnOnEdit');
+    expect(h.panel.showAutoTakeTurnOnEdit).toHaveBeenCalledWith(true);
+    fakes.settings.set('autoTakeTurnOnEdit', 'invalid');
+    expect(h.panel.wiring.autoTakeTurnOnEdit.get()).toBe(false);
+    h.panel.wiring.autoTakeTurnOnEdit.set(true);
+    expect(fakes.updated).toContainEqual(['autoTakeTurnOnEdit', true, 1]);
+  });
+
   it('reads, saves and reflects pause-on-scroll changes', () => {
     const h = activated();
     expect(h.panel.pauseOnScroll.get()).toBe(true);
@@ -2627,6 +2658,10 @@ describe('the commands', () => {
     h.controller.isAttentionGranted = true;
     command('aiPair.toggleAttention');
     expect(h.controller.requestAttention).toHaveBeenCalledOnce();
+    expect(h.panel.focusReply).toHaveBeenCalledOnce();
+    h.controller.turn = 'programmer';
+    command('aiPair.toggleAttention');
+    expect(h.controller.requestAttention).toHaveBeenCalledTimes(2);
     expect(h.panel.focusReply).toHaveBeenCalledOnce();
   });
 

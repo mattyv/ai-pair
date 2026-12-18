@@ -1544,6 +1544,30 @@ current read may be needed.
 | `VisibleLinesOnly` | `diff.test.ts`: numbers only visible new-side lines in a bounded diff; `controller.test.ts`: VisibleLinesOnly: restored diff cannot authorize current shifted line IDs; VisibleLinesOnly: stale event text does not replace the live line tracker |
 | `EventuallyReady` | `controller.test.ts`: ObservedBurst: a timeout followed by undo still reports the reversal at a pause |
 
+### `SilentNavigator`: quiet edit pauses and retained edits
+
+This model checks the Silent setting while the programmer holds the turn. An
+edit arms a pause only in another mode. Entering Silent invalidates a pending
+pause; leaving it re-arms retained edits. A timeout in Silent keeps edits,
+while a question reports them. Handback and safety reports use the same real
+snapshot path as a question but are abstracted here. `QuestionDelivers` assumes
+strong fairness for `Question`: an explicit question eventually arrives and is
+accepted. It does not claim that a user must ask one.
+
+The bounded configuration has two modes and Boolean state, with no numeric
+bounds. TLC checked 68 distinct states (263 generated), with no violation.
+The `GuardSilent = FALSE` mutation produced a `NoSilentPause` counterexample;
+`DeliverQuestion = FALSE` produced a `QuestionKeepsEdits` counterexample.
+`TypeOK` is enforced by the modeled actions and TypeScript; the liveness
+property requires the stated fairness assumption.
+
+| Spec | Code and test |
+|---|---|
+| `Edit`, `Fire`, `Pause`, `NoSilentPause` | `userEdit`, `armNavigator`; `controller.test.ts`: NoSilentPause |
+| `Silent`, `Talk` | `setNavigatorCommentary`; `controller.test.ts`: SilentModeSwitch |
+| `Timeout` | `finishCall`, `snapshot`; `controller.test.ts`: SilentHandback |
+| `Question`, `QuestionKeepsEdits`, `QuestionDelivers` | `userMessage`, `snapshot`; `controller.test.ts`: NoSilentPause; `integration_attention_paths.ts`: Silent question |
+
 ### `Navigator`: the programmer's edits, reported when they pause
 
 `userEdit`, the navigator timer, `navigatorReady` for `listen`, and `snapshot` in
@@ -4244,15 +4268,13 @@ version is a bit so the state space is finite without constraining progress.
 Weak fairness of `Boundary`, `Drain`, and `Grant` assumes the active action and
 speech eventually finish; cancellation may also end a request. The model does
 not represent session generations, cue caching, or physical audio retirement.
-`Restore` re-arms a notice only for the current grant generation, checked by
-`controller.test.ts`: restores a granted hand only while the same grant remains
-active. Weak fairness of
-`Acknowledge` assumes a navigator listen eventually accepts
-the granted-hand notice; release can also clear it.
+Agent-turn grants no longer emit navigator hand notices: the programmer-turn
+hand follows the message path modeled by `HandHelp` below. Legacy notice values
+remain accepted at the protocol boundary for compatibility.
 
 | Configuration | Bounds | Result |
 | --- | --- | --- |
-| `Attention.cfg` | Two edit versions; two request generations; one action and one speech unit | Pass, 536 distinct states |
+| `Attention.cfg` | Two edit versions; one action and one speech unit | Pass, 136 distinct states |
 
 | Property | Code evidence | Mutation checked |
 | --- | --- | --- |
@@ -4261,8 +4283,39 @@ the granted-hand notice; release can also clear it.
 | `GrantAfterDrain` | `Attention: idle continued speech drains before granting the floor` | Granting with speech active violates `GrantAfterDrain`. |
 | `CueRespectsPause` | `Attention: releasing the floor keeps a separate programmer pause` | Starting a cue while paused violates `CueRespectsPause`. |
 | `RequestedProgress` | `Attention: lowering a pending hand releases the boundary and rejects the late grant` | Disabling grant violates `RequestedProgress`. |
-| `NoticeIsGranted` | `controller.test.ts`: reports a granted raised hand once to a waiting navigator | Retaining the notice on release violates `NoticeIsGranted`. |
-| `NoticeDelivered` | `controller.test.ts`: reports a granted raised hand once to a waiting navigator | Disabling acknowledgement violates `NoticeDelivered`. |
+
+### `AutoTakeTurn`: the first eligible edit takes the turn
+
+`AutoTakeTurn` models an optional eligible edit while the agent holds the turn.
+The edit, turn event and interruption are committed together before a report
+can be delivered. A disabled edit leaves the turn alone. The model abstracts
+editor attribution, multiple edits, reentrancy, pauses and provider transport;
+the VS Code event identifies an inferred programmer edit rather than proving a
+human keystroke. Weak fairness of `Deliver` assumes a pending report is accepted.
+TLC checks six distinct Boolean states; mutating `Atomic` to false violates
+`AtomicEvidence`.
+
+| Property | Code and test |
+|---|---|
+| `TypeOK` | TypeScript checks controller state types. |
+| `AtomicEvidence` | `controller.test.ts`: AutoTakeTurn first edit and turn arrive together; `integration_attention_paths.ts`: active editor edit. |
+| `EventuallyReported` | `controller.test.ts`: AutoTakeTurn first edit and turn arrive together. |
+
+### `HandHelp`: help while the programmer holds the turn
+
+`HandHelp` models one pending help message and an independent manual pause.
+A programmer-turn hand queues a message without granting an attention hold;
+taking the turn releases a pending or granted hand. Weak fairness of `Deliver`
+assumes the pending message is eventually accepted. Repeated messages, cursor
+safety, provider transport and physical speech retirement are outside the
+model and are checked separately. TLC checked 12 distinct states (47 generated).
+Setting `CorrectRoute = FALSE` causes `NoProgrammerHold` to fail.
+
+| Property | Code and test |
+|---|---|
+| `TypeOK` | TypeScript checks controller state types. |
+| `NoProgrammerHold` | `requestAttention`, `takeTurn`; `controller.test.ts`: HandHelp cases, including pending and granted transitions. |
+| `HelpDelivered` | `userMessage` and message receipt handling; `integration_attention_paths.ts`: hint and canceled receipt replay. |
 
 ### `ShfmtDownload`: verified download and fallback
 
@@ -5024,3 +5077,54 @@ tests cover the corresponding shortcuts, controls, and status.
 external relay reports. TLC explored 19 states (8 distinct). Removing either
 hosted guard violates `HostedNoReports`; removing fair report draining violates
 `ExternalReportsDrain`. The model abstracts report contents and process close.
+
+### `SharedSpeechLock`: Linux native speech ownership
+
+`SharedSpeechLock.cfg` checks two clients with a two-tick abstract wait bound.
+TLC explored 801 states (280 distinct), with `TypeOK`, `Exclusive`, and
+`HeldThroughRetirement` invariants and `WaitResolves` liveness. Weak fairness
+for acquisition, ticks, timeout and reaping assumes scheduled processes and
+retirement eventually make progress. There is no FIFO or successful-playback
+promise. Acquisition and playback start are abstracted as one action; actual
+file-descriptor inheritance and operating-system process reaping require
+process tests. The model does not cover cache-path agreement, private-directory
+validation, browser fallback, or nonparticipating applications.
+
+| Property | Implementation evidence |
+|---|---|
+| `TypeOK`, `Exclusive`, `HeldThroughRetirement` | `speech_lock.e2e.test.ts`: waits for the shared lock, retains it while paused, and releases it on stop; retires a canceled waiter without a late player, and releases the lock on normal completion. `speech_native_output.test.ts`: stops a paused process and retains ownership until it closes. |
+| `WaitResolves` | `speech_service.test.ts`: allows a contended playback start after the former twenty-second deadline; fails a playback start that exceeds its bounded contention allowance. |
+
+Mutation checks: disabling exclusive acquisition violated `Exclusive`;
+releasing at cancellation or finish before reaping violated
+`HeldThroughRetirement`; disabling wait ticks violated `WaitResolves`; an
+out-of-range initial tick violated `TypeOK`. These were checked on separate
+temporary configs or copies, not against the working model.
+
+### `WorkerActivityView`: visible activity and original replies
+
+`WorkerActivityView.cfg` checks up to three events of the six activity kinds or
+forwarded output. TLC explores 800 states (400 distinct), checking `TypeOK`,
+`AllVisible`, `OutputNotActivity`, `EmptyTruth`, and `NoOutputInPair`. The
+`SomeActivity` progress property assumes weak fairness for a publish
+opportunity; it does not assert that a worker is automatically launched.
+
+The model treats the two labeled sections as one normalized logical sequence
+and abstracts IDs, chat ordering, snapshot coalescing, reset, truncation and
+live-owner snapshots. Its Pair projection represents the Everything setting;
+the existing `WorkerActivity` model covers visibility and live-grant replay.
+An active snapshot without retained events changes the empty message to a
+running notice; it does not invent activity. The model does not infer original
+worker text or prove that a harness forwards any.
+
+| Property | Implementation evidence |
+|---|---|
+| `TypeOK`, `AllVisible`, `OutputNotActivity`, `EmptyTruth` | `webview/panel.test.ts`: shows actual activity separately from original replies even when Pair visibility is off; replays activity, honors order and clears it only for a new session; explains a running worker without inventing activity and replaces reused worker IDs. |
+| `NoOutputInPair` | `webview/panel.test.ts`: renders raw worker output safely and never inserts it in Pair. |
+| `SomeActivity` | `webview/panel.test.ts`: shows actual activity separately from original replies even when Pair visibility is off. |
+
+Mutation checks: suppressing activity or output violated `AllVisible`; treating
+activity as original messages violated `OutputNotActivity`; leaving empty
+help after data violated `EmptyTruth`; copying output into Pair violated
+`NoOutputInPair`; disabling publishing violated `SomeActivity`; an invalid
+initial event violated `TypeOK`. Checks used temporary copies or configs.

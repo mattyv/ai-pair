@@ -560,13 +560,14 @@ it('renders a single-line diagnostic without a provider name', () => {
 });
 
 it.each([
+  ['silent', 'Silent'],
   ['quiet', 'Quiet'],
   ['helpful', 'Helpful'],
   ['coach', 'Coach'],
 ] as const)('renders %s navigator commentary guidance', (navigatorCommentary, label) => {
   const text = renderReport(report({ navigatorCommentary }), 'start');
   expect(text).toContain(label);
-  expect(text).toContain('explicit');
+  expect(text).toContain('direct requests');
 });
 
 it('renders quiet guidance on a programmer-turn step', () => {
@@ -596,7 +597,43 @@ it('distinguishes pending approval, running work, and closed terminals', () => {
   expect(closed).not.toContain('exited with 0');
 });
 
+it('shows a worker question to the main agent', () => {
+  const result = renderReport(report({ events: [{ kind: 'worker_notice', id: 1, notice: 'question', text: 'Which file?' }] }), 'listen');
+  expect(result).toContain('Background worker question: Which file?');
+});
+
 it('shows a completed worker result to the main agent', () => {
   const result = renderReport(report({ events: [{ kind: 'worker_complete', text: 'review complete' }] }), 'listen');
   expect(result).toContain('Background worker completed: review complete');
+});
+
+it('renders silent guidance during a programmer pause', () => {
+  const text = renderReport(report({ turn: 'programmer', navigatorCommentary: 'silent' }), 'step');
+  expect(text).toContain('no unsolicited comments');
+  expect(text).toContain('direct questions and requests');
+  expect(text).toContain('handback');
+});
+
+it('continues the agent turn after handback in silent mode', () => {
+  const text = renderReport(
+    report({ turn: 'agent', navigatorCommentary: 'silent', navigator: { wakeReason: 'turn_change', elapsedMs: 5 } }),
+    'listen',
+  );
+  expect(text).not.toContain('Wait for a direct request or handback');
+  expect(text).toContain('Continue the agent turn');
+});
+
+it('keeps silent idle wakeups quiet and answers direct requests', () => {
+  const idle = renderReport(
+    report({ turn: 'programmer', navigatorCommentary: 'silent', navigator: { wakeReason: 'idle_timeout', elapsedMs: 5000 } }),
+    'listen',
+  );
+  expect(idle).toContain('Wait for a direct request or handback');
+  expect(idle).not.toContain('Comment if useful');
+  const question = renderReport(
+    report({ turn: 'programmer', navigatorCommentary: 'silent', events: [{ kind: 'message', text: 'Why?' }] }),
+    'listen',
+  );
+  expect(question).toContain('Answer direct questions or requests before listening again');
+  expect(question).not.toContain('Answer what the programmer said first');
 });

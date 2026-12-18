@@ -523,6 +523,34 @@ describe('SpeechService failures and races', () => {
     expect(output.status).toHaveBeenCalledWith(1, 'idle');
   });
 
+  it('allows a contended playback start after the former twenty-second deadline', async () => {
+    const { service, output } = harness();
+    const gate = service.speak('Hello.');
+    await settle();
+    await local.ready();
+    await local.audio(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(output.status).not.toHaveBeenCalledWith(1, 'unavailable', expect.anything());
+    service.audioEvent({ id: 1, pageId: 7, event: 'started' });
+    service.audioEvent({ id: 1, pageId: 7, event: 'ended' });
+    await gate;
+    expect(output.status).toHaveBeenCalledWith(1, 'idle');
+  });
+
+  it('fails a playback start that exceeds its bounded contention allowance', async () => {
+    const { service, output } = harness();
+    const gate = service.speak('Hello.');
+    await settle();
+    await local.ready();
+    await local.audio(1);
+    await vi.advanceTimersByTimeAsync(39_999);
+    expect(output.status).not.toHaveBeenCalledWith(1, 'unavailable', expect.anything());
+    await vi.advanceTimersByTimeAsync(1);
+    await gate;
+    expect(output.status).toHaveBeenCalledWith(1, 'unavailable', expect.stringContaining('timed out'));
+    expect(output.control).toHaveBeenCalledWith(1, 7, 'stop');
+  });
+
   it('keeps the startup watchdog paused if playback acknowledges while paused', async () => {
     const { service, output } = harness();
     const gate = service.speak('Hello.');
@@ -1244,7 +1272,7 @@ it('handles cloud audio page failures without reporting local runtime failures',
     const gate = service.speak('Synthetic.');
     await settle();
     if (mode === 'failed') service.audioEvent({ id: 1, pageId: 7, event: 'failed' });
-    if (mode === 'timeout') await vi.advanceTimersByTimeAsync(20_000);
+    if (mode === 'timeout') await vi.advanceTimersByTimeAsync(40_000);
     await gate;
     expect(output.localDiagnostic).not.toHaveBeenCalled();
   }

@@ -25,8 +25,19 @@ it again while waiting to lower your hand; once the floor is yours, press it
 to focus Reply. The panel shows "What's up?" and, when speech is available,
 plays the same cue. Other pauses still apply.
 
+Pair Settings offers **Take my turn when I start typing**, off by default.
+When enabled, an eligible edit in the active editor takes your turn during a
+live session. Undo, redo, tracked Pair edits and changes outside the active
+editor do not automatically take it. Some edits from other extensions may be
+attributed to you because VS Code does not identify every change author. Hand
+back returns control to the agent; the button is yellow while you hold the turn.
+
+While you hold the turn, the hand button and its shortcut ask the agent for
+one hint about your current work. The agent may ask one focused question when
+the context is unclear. You keep the turn, including in Silent mode.
+
 On Windows and Linux, the default shortcuts are **Alt+Q** to pause or
-resume, **Alt+W** to raise or lower your hand, and
+resume, **Alt+W** to raise or lower your hand or ask for help, and
 **Ctrl+Alt+Space** to focus Reply. Once your hand is granted, its shortcut
 focuses Reply. On macOS, the defaults are **Ctrl+Shift+Q**, **Ctrl+Shift+W**,
 and **Ctrl+Shift+Space**, respectively. Pair Settings opens VS Code's
@@ -95,8 +106,9 @@ from the same provider makes visible edits in the editor.
     use. The fields are saved separately. Leave a field blank to use the
     exact model of the active chat.
 3.  Start Pair as usual and ask the main agent to delegate an edit. Open
-    **Worker** for the worker's original response text. The Codex App
-    Server runner updates it as the worker writes. **Worker activity in
+    **Worker** for separately labeled activity and any original response text
+    the harness forwards. The Codex App Server runner updates text as the
+    worker writes; other harnesses may not expose it. **Worker activity in
     Pair** controls which status and
     progress updates appear in the conversation.
 
@@ -106,6 +118,12 @@ cancels the active worker. See the [background worker preview guide](docs/worker
 for a scratch-file walkthrough and current limits.
 
 ## Speech and audio
+
+On Linux, supported native playback coordinates with mcp-tts through its
+per-user speech lock when both use the same cache directory. A busy lock can
+wait up to 30 seconds; cancellation stops the wait. The lock stays held while
+playback is paused and until the player exits. It does not serialize browser
+fallback or other audio applications, and it does not promise a queue order.
 
 Optional **Speech context and delivery cues** can be enabled in Pair Settings.
 For supported models, the provider receives up to three previously completed
@@ -241,13 +259,17 @@ read, subject to the existing line-staleness and exact-text checks. Deleted
 and omitted lines do not count as seen.
 
 In Pair Settings, **Navigator commentary** controls how much the agent comments
-while you take a turn: **Quiet** for important issues and direct answers,
+while you take a turn: **Silent** for direct requests only, **Quiet** for
+important issues and direct answers,
 **Helpful** (default) for a first-pause acknowledgement and useful observations,
 or **Coach** for more explanation and connections to earlier work. The choice
-persists. Changing it wakes a waiting MCP `listen` immediately; if the agent
+persists. Silent suppresses typing-pause wakeups; on other reports it guides
+the agent, which may not follow it. Changing it wakes a waiting MCP `listen`
+immediately; if the agent
 is busy, its next `listen` returns with the update. Current speech and queued
-actions keep playing. Explicit conversation requests take precedence for that
-session. This guides
+actions keep playing. Direct requests are answered in every mode. Ongoing
+commentary while writing
+requires changing Silent to another mode. This guides
 both text and spoken comments; the speaker control independently enables or
 mutes audio. The model still decides whether an observation is useful.
 
@@ -306,8 +328,8 @@ picked; one click tells Facepalm how it actually went, which tunes its later
 reads, and the panel replies "Thanks — Facepalm will learn from this." No
 technical detail, such as the reading's ID, appears anywhere in the panel.
 
-For Remote SSH, install AI Pair 0.60.2 on the remote host and AI Pair Local
-Audio 0.60.2 on your local machine. Install Facepalm only on the local machine,
+For Remote SSH, install AI Pair 0.63.2 on the remote host and AI Pair Local
+Audio 0.63.2 on your local machine. Install Facepalm only on the local machine,
 and run the approval command there. Local Audio carries Facepalm feedback and
 settings over Pair's existing companion connection, including when speech is
 disabled or uses a cloud provider. Camera frames and the approval token stay

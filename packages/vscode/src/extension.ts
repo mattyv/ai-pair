@@ -725,6 +725,14 @@ export function activate(context: vscode.ExtensionContext): Api {
       panel.showPauseOnScroll(pauseOnScroll.get());
     },
   );
+  const autoTakeTurnOnEdit = panelSetting(
+    'autoTakeTurnOnEdit',
+    'take my turn when typing',
+    () => config().get<unknown>('autoTakeTurnOnEdit') === true,
+    () => {
+      panel.showAutoTakeTurnOnEdit(autoTakeTurnOnEdit.get());
+    },
+  );
   const commandApprovalSound = panelSetting(
     'commandApprovalSound',
     'command approval sound',
@@ -998,6 +1006,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       },
       workerVisibility,
       hostedEnabled,
+      autoTakeTurnOnEdit,
       workerEnabled: {
         get: () => workerEnabledSetting.get(),
         set: (value) => {
@@ -1674,6 +1683,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (e.affectsConfiguration('aiPair.worker.visibility')) panel.showWorkerVisibility(workerVisibility.get());
       if (e.affectsConfiguration('aiPair.chatOrder')) panel.showChatOrder(chatOrder.get());
       if (e.affectsConfiguration('aiPair.pauseOnScroll')) panel.showPauseOnScroll(pauseOnScroll.get());
+      if (e.affectsConfiguration('aiPair.autoTakeTurnOnEdit')) panel.showAutoTakeTurnOnEdit(autoTakeTurnOnEdit.get());
       if (e.affectsConfiguration('aiPair.showTerminalsAutomatically')) panel.showTerminalPreference(terminalSettings.get());
       if (e.affectsConfiguration('aiPair.commandApprovalSound')) panel.showCommandApprovalSound(commandApprovalSound.get());
       if (e.affectsConfiguration('aiPair.speed')) {
@@ -1712,7 +1722,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }),
     vscode.commands.registerCommand('aiPair.toggleAttention', () => {
       if (!controller.isActive) return;
-      if (controller.isAttentionGranted) panel.focusReply();
+      if (controller.turn !== 'programmer' && controller.isAttentionGranted) panel.focusReply();
       else controller.requestAttention();
     }),
     vscode.commands.registerCommand('aiPair.configureShortcuts', () =>

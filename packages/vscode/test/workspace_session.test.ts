@@ -197,7 +197,7 @@ it('allows all four bounded synthesis, transform and playback stages before the 
     send: vi.fn().mockResolvedValue(undefined),
     lost: vi.fn<() => void>(),
   });
-  const worstCaseMs = 5000 + 20_000 + 4 * 20_000 + 4 * SPEECH_TEMPO_TIMEOUT_MS + 4 * 20_000 + 40_600 + 4 * 5000;
+  const worstCaseMs = 25_000 + 20_000 + 4 * 20_000 + 4 * SPEECH_TEMPO_TIMEOUT_MS + 4 * 40_000 + 40_600 + 4 * 5000;
   expect(fake.narrationOptions?.timeoutMs).toBeGreaterThanOrEqual(worstCaseMs + 10_000);
   session.dispose();
 });

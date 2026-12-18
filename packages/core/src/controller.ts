@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   spokenSay,
+  withinFolder,
   CURSOR_MARKER,
   FACEPALM_DEFAULT_BEAT_MS,
   WORKER_TEXT_LIMIT,
@@ -353,14 +354,13 @@ export class Controller {
   /** Receipts of messages a report the agent may have seen carried: they stay received (specs/MessageReceipt.tla, `maybe`). */
   private readonly maySeen = new Set<number>();
   private readonly pauseReasons = new Set<PauseReason>();
-  /** An attention grant not yet delivered to a navigator listen. */
-  private attentionNotice = false;
-  private attentionGeneration = 0;
+  /** Fences stale navigator and commentary notices. */
   private noticeGeneration = 0;
   private attention: 'none' | 'requested' | 'granted' = 'none';
   private attentionRelease: (() => void) | undefined;
   private attentionWait: Promise<void> = Promise.resolve();
   private navigatorCommentary: NavigatorCommentary = 'helpful';
+  private autoTurnTransitions = 0;
   private speed = 1;
   private readingSpeed = 1;
   private codePlayback: import('./typing').CodePlayback = 'typing';
@@ -389,9 +389,17 @@ export class Controller {
   /** Sets the preference projected on subsequent reports (specs/NavigatorCommentary.tla, SetMode). */
   setNavigatorCommentary(mode: NavigatorCommentary): void {
     if (this.navigatorCommentary === mode) return;
+    const previous = this.navigatorCommentary;
     this.navigatorCommentary = mode;
     const session = this.activeSession();
     if (session === undefined || session.suspended) return;
+    // specs/SilentNavigator.tla, Silent and Talk: invalidate old pauses and re-arm retained edits.
+    if (mode === 'silent' || previous === 'silent') {
+      session.navigatorReady = false;
+      session.navigatorGeneration = ++this.noticeGeneration;
+      clearTimeout(session.navigatorTimer);
+      if (mode !== 'silent' && session.scene.turn === 'programmer') this.armNavigator(session);
+    }
     // specs/NavigatorCommentary.tla, SetMode: retain the newest notice.
     session.commentaryPending = true;
     session.commentaryGeneration = ++this.noticeGeneration;
@@ -1093,11 +1101,14 @@ export class Controller {
     // specs/NavigatorCommentary.tla, Restore: never revive an older notice.
     if (!session.ended && commentary?.noticeId === session.commentaryGeneration) session.commentaryPending = true;
     const notice = report.navigator;
-    // specs/Navigator.tla and specs/Attention.tla, Restore: do not revive a superseded notice.
+    // specs/Navigator.tla, Restore: do not revive a superseded notice.
     if (!session.ended && session.scene.turn === 'programmer' && notice?.noticeId !== undefined) {
-      if (notice.wakeReason === 'typing_pause' && notice.noticeId === session.navigatorGeneration) session.navigatorReady = true;
-      if (notice.wakeReason === 'hand_raised' && this.attention === 'granted' && notice.noticeId === this.attentionGeneration) {
-        this.attentionNotice = true;
+      if (
+        notice.wakeReason === 'typing_pause' &&
+        this.navigatorCommentary !== 'silent' &&
+        notice.noticeId === session.navigatorGeneration
+      ) {
+        session.navigatorReady = true;
       }
     }
     session.finished.unshift(...report.batches);
@@ -1185,17 +1196,33 @@ export class Controller {
   }
 
   /** Records a change the programmer made. `changes` are applied in order, each to the result of the previous. */
-  userEdit(file: string, before: string, after: string, changes: Change[]): void {
+  userEdit(file: string, before: string, after: string, changes: Change[], autoTakeTurn = false): void {
     if (this.hosted) return;
     const session = this.activeSession();
     if (!session) return;
     if (session.scene.turn === 'agent') this.flushDeferred(session);
     const recorded = this.recordEdit(session, file, before, after, changes, 'programmer');
     if (session.scene.turn === 'agent') {
+      // specs/AutoTakeTurn.tla, Type: record edit and turn before interrupt can publish.
+      const takeTurn = autoTakeTurn && !session.suspended && before !== after;
+      if (takeTurn) {
+        session.scene.turn = 'programmer';
+        session.navigatorGeneration = ++this.noticeGeneration;
+        session.scene.focus = 'cursor';
+        session.events.push({ kind: 'turn', to: 'programmer' });
+      }
       recorded.interrupted = true;
       // specs/Player.tla, `TypeBefore` and `TypeAfter`, and specs/Rehearsal.tla, `EditAsProgrammer`: the edit
       // interrupts playback.
-      this.interrupt(session);
+      if (takeTurn) this.autoTurnTransitions++;
+      try {
+        this.interrupt(session);
+        if (takeTurn && this.activeSession() === session && this.turn === 'programmer') {
+          this.panel.post({ type: 'turn', to: 'programmer' });
+        }
+      } finally {
+        if (takeTurn) this.autoTurnTransitions--;
+      }
     } else {
       if (!session.stale) {
         for (const batch of session.queue) followChange(batch.after, file, after, changes);
@@ -1205,15 +1232,20 @@ export class Controller {
       session.navigatorReady = false;
       session.navigatorGeneration = ++this.noticeGeneration;
       clearTimeout(session.navigatorTimer);
-      session.navigatorTimer = setTimeout(() => {
-        // specs/Navigator.tla, `Fire`.
-        if (this.session !== session || session.scene.turn !== 'programmer') return;
-        session.navigatorReady =
-          session.navigatorObserved || session.events.some((event) => isRecorded(event) && event.before !== event.after);
-        this.pump();
-      }, this.config.navigatorIdleMs);
+      if (this.navigatorCommentary !== 'silent') this.armNavigator(session);
     }
     this.update();
+  }
+
+  /** Arms a typing-pause report for the current programmer turn. */
+  private armNavigator(session: Session): void {
+    session.navigatorTimer = setTimeout(() => {
+      // specs/SilentNavigator.tla, Fire: silent mode cannot publish a pause.
+      if (this.session !== session || session.scene.turn !== 'programmer' || this.navigatorCommentary === 'silent') return;
+      session.navigatorReady =
+        session.navigatorObserved || session.events.some((event) => isRecorded(event) && event.before !== event.after);
+      this.pump();
+    }, this.config.navigatorIdleMs);
   }
 
   /**
@@ -1278,6 +1310,8 @@ export class Controller {
     if (this.hosted) return;
     const session = this.activeSession();
     if (!session || session.scene.turn === 'programmer') return;
+    this.releaseAttention();
+    if (this.activeSession() !== session) return;
     session.scene.turn = 'programmer';
     session.navigatorGeneration = ++this.noticeGeneration;
     session.scene.focus = 'cursor';
@@ -1391,7 +1425,20 @@ export class Controller {
   requestAttention(): void {
     if (this.hosted) return;
     const session = this.activeSession();
-    if (session === undefined) return;
+    if (session === undefined || session.suspended) return;
+    if (session.scene.turn === 'programmer') {
+      // specs/HandHelp.tla, Request: reuse the ordinary message and receipt path.
+      const cursor = this.editor.programmerCursor();
+      const root = session.scene.root;
+      const inside = cursor === undefined || root === undefined ? undefined : withinFolder(root, cursor.file);
+      const location = inside === undefined ? undefined : this.displayPath(session, inside);
+      // Reject control characters so the location cannot add lines to the message.
+      // oxlint-disable-next-line no-control-regex -- control characters are exactly what is unsafe here.
+      const safe = location !== undefined && location !== '' && !/[\u0000-\u001F\u007F-\u009F]/u.test(location);
+      const suffix = safe && cursor !== undefined ? ` (${location}:${cursor.line}:${cursor.column})` : '';
+      this.userMessage(`Can you give me a hint here?${suffix}`);
+      return;
+    }
     if (this.attention === 'requested') {
       this.releaseAttention();
       return;
@@ -1417,9 +1464,6 @@ export class Controller {
         return this.attentionBoundary(session, speech);
       }
       this.attention = 'granted';
-      // specs/Attention.tla, Grant: a navigator may acknowledge this grant once.
-      this.attentionNotice = true;
-      this.attentionGeneration = ++this.noticeGeneration;
       this.reportPause();
       if (this.session !== session) return;
       if (this.attentionState() !== 'granted' || wait !== this.attentionWait) {
@@ -1453,7 +1497,6 @@ export class Controller {
     const granted = this.attention === 'granted';
     const release = this.attentionRelease;
     this.attention = 'none';
-    this.attentionNotice = false;
     this.attentionRelease = undefined;
     const releasedWait = Promise.resolve();
     this.attentionWait = releasedWait;
@@ -1800,10 +1843,11 @@ export class Controller {
     if (call.kind === 'listen' && session.commentaryPending) return true;
     // An interrupted batch finishes promptly; wait for it, so the report says what was typed.
     if (session.queue[0]?.state === 'playing' && session.timeline.isInterrupted) return false;
-    return (call.kind === 'listen' && session.scene.turn === 'programmer' && this.attentionNotice) || callReady(session, call);
+    return callReady(session, call);
   }
 
   private pump(): void {
+    if (this.autoTurnTransitions > 0) return;
     const call = this.call;
     // specs/Serialize.tla, `Return`.
     if (call && this.ready(call, call.session)) this.finishCall(call, /* timedOut= */ false);
@@ -1837,22 +1881,28 @@ export class Controller {
     const events = session.events;
     const wakeReason = timedOut
       ? 'idle_timeout'
-      : this.attentionNotice && session.scene.turn === 'programmer'
-        ? 'hand_raised'
-        : events.some((event) => event.kind === 'turn')
-          ? 'turn_change'
-          : events.some((event) => event.kind === 'message')
-            ? 'message'
-            : session.navigatorReady
-              ? 'typing_pause'
-              : undefined;
+      : events.some((event) => event.kind === 'turn')
+        ? 'turn_change'
+        : events.some((event) => event.kind === 'message')
+          ? 'message'
+          : session.navigatorReady
+            ? 'typing_pause'
+            : undefined;
     if (call.kind === 'listen' && wakeReason === 'typing_pause') session.navigatorReady = false;
-    if (call.kind === 'listen' && wakeReason === 'hand_raised') {
-      // specs/Attention.tla, Acknowledge.
-      this.attentionNotice = false;
-    }
     const programmerCursor = this.editor.programmerCursor();
-    const report = this.snapshot(session, /* waiting= */ timedOut && !session.ended && call.kind !== 'end', call.batch);
+    const report = this.snapshot(
+      session,
+      /* waiting= */ timedOut && !session.ended && call.kind !== 'end',
+      call.batch,
+      /* retainEdits= */
+      timedOut &&
+        call.kind === 'listen' &&
+        session.scene.turn === 'programmer' &&
+        this.navigatorCommentary === 'silent' &&
+        session.events.every((event) => event.kind === 'edit') &&
+        session.finished.length === 0 &&
+        session.held.length === 0,
+    );
     if (call.kind === 'listen' && wakeReason === 'typing_pause') session.navigatorObserved = false;
     if (
       call.kind === 'listen' &&
@@ -1864,7 +1914,6 @@ export class Controller {
         wakeReason,
         elapsedMs: Math.max(0, Date.now() - call.startedAt),
         ...(wakeReason === 'typing_pause' ? { noticeId: session.navigatorGeneration } : {}),
-        ...(wakeReason === 'hand_raised' ? { noticeId: this.attentionGeneration } : {}),
         ...(programmerCursor === undefined
           ? {}
           : { programmerCursor: { ...programmerCursor, file: this.displayPath(session, programmerCursor.file) } }),
@@ -1971,7 +2020,7 @@ export class Controller {
   }
 
   /** Takes everything not yet reported. `submitted`: the batch the call submitted, if any. */
-  private snapshot(session: Session, waiting: boolean, submitted?: Batch): Report {
+  private snapshot(session: Session, waiting: boolean, submitted?: Batch, retainEdits = false): Report {
     const batches = session.finished.toSorted((a, b) => a.id - b.id);
     // The agent planned against where these would have ended; the cursor is where they stopped (#112,
     // specs/Anchor.tla, `StopShort`; a batch that completed is `Complete`).
@@ -1982,6 +2031,7 @@ export class Controller {
         events.push(e);
         continue;
       }
+      if (retainEdits) continue;
       if (!isRecorded(e)) {
         // Restored from a report, with its diff (`restore`).
         events.push({ kind: 'edit', file: e.file, diff: e.diff, by: e.by, ...(e.omitted === undefined ? {} : { omitted: e.omitted }) });
@@ -2005,7 +2055,8 @@ export class Controller {
     }
     session.finished = [];
     // specs/Resume.tla, `Report`: a message from the programmer goes out with these events.
-    session.events = [];
+    // specs/SilentNavigator.tla, Timeout: retain edits for the next actionable report.
+    if (!retainEdits) session.events = [];
     // specs/Rehearsal.tla, `Report`: the agent now knows of the interrupt. A batch it left still playing would
     // plan the next batch from where it was rehearsed, so `stale` waits for it to end (#219, `EndStale`).
     if (session.queue.length === 0) {

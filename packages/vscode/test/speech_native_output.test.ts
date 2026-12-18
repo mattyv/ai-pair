@@ -62,7 +62,7 @@ describe('native output', () => {
       const driver = new NativeOutputDriver({ spawn: () => child });
       const event = vi.fn<(event: 'started' | 'ended' | 'failed') => void>();
       expect(driver.play('sink_a', new Uint8Array(44), event)).toBe(true);
-      vi.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(35_000);
       expect(event).toHaveBeenCalledWith('failed');
       expect(child.kill).toHaveBeenCalledWith('SIGKILL');
       child.stderr.write('stream state changed paused -> streaming\n');

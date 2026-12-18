@@ -97,6 +97,7 @@ export function panelHtml(cspSource: string, styleUri: string, scriptUri: string
       <p>Long commands can delay a reply until they finish. Stop always interrupts immediately.</p>
       <label class="settings-field">Navigator commentary
         <select data-ui="navigator-commentary">
+          <option value="silent">Silent - direct requests only</option>
           <option value="quiet">Quiet - important issues</option>
           <option value="helpful" selected>Helpful - useful observations</option>
           <option value="coach">Coach - explanations and connections</option>
@@ -144,6 +145,9 @@ export function panelHtml(cspSource: string, styleUri: string, scriptUri: string
       <p>Changes apply to the next typing action. You can also choose this in the toolbar.</p>
       <label class="settings-check">
         <input type="checkbox" data-ui="pause-on-scroll" checked> Pause when scrolling away from playback
+      </label>
+      <label class="settings-check">
+        <input type="checkbox" data-ui="auto-take-turn-on-edit"> Take my turn when I start typing
       </label>
       </div>
     </details>
@@ -341,7 +345,15 @@ export function panelHtml(cspSource: string, styleUri: string, scriptUri: string
   </nav>
   <section data-ui="worker-view" class="worker-view" aria-label="Worker activity" hidden>
     <button type="button" data-ui="worker-cancel" hidden>Cancel worker</button>
-    <div data-ui="worker-history"></div>
+    <p data-ui="worker-empty">No worker activity yet. Ask your agent to delegate an edit through AI Pair.</p>
+    <section data-ui="worker-activity-section" aria-label="Worker activity log" hidden>
+      <h2>Activity</h2>
+      <div data-ui="worker-activity-history" class="worker-activity-log"></div>
+    </section>
+    <section data-ui="worker-replies-section" aria-label="Worker replies" hidden>
+      <h2>Worker replies</h2>
+      <div data-ui="worker-history"></div>
+    </section>
   </section>
   <div data-ui="band" class="band">
     <div class="main">
@@ -382,7 +394,7 @@ export function panelHtml(cspSource: string, styleUri: string, scriptUri: string
           <button
             type="button"
             data-ui="turn"
-            class="quiet"
+            class="quiet turn-toggle"
             aria-label="My turn"
             data-tip="Take the turn: you drive, the agent navigates"
           >${ICONS.swap}<span data-ui="turn-label" class="turn-label">My turn</span></button>

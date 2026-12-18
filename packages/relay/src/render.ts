@@ -238,13 +238,15 @@ export function renderReport(report: Report, tool: ReportingTool): string {
     (tool === 'start' || report.turn === 'programmer' || report.navigator !== undefined || report.commentaryChanged !== undefined)
   ) {
     const guidance = {
+      silent:
+        'Silent: no unsolicited comments, acknowledgments, warnings, tips, or pointing, even on pauses. Answer direct questions and requests; handback works normally.',
       quiet: 'Quiet: comment only on important issues or direct answers; skip routine first-pause reassurance unless asked.',
       helpful: 'Helpful: acknowledge the first typing pause once, then offer useful observations at natural pauses.',
       coach:
         'Coach: acknowledge the first typing pause once, then offer useful observations, explanations, and connections to verified prior work.',
     };
     sections.push(
-      `Navigator commentary: ${guidance[report.navigatorCommentary]} Follow explicit session requests in every mode; voice is separate.`,
+      `Navigator commentary: ${guidance[report.navigatorCommentary]} Answer direct requests in every mode. Ongoing comments while writing require a mode other than Silent; voice is separate.`,
     );
   }
   if (report.commentaryChanged !== undefined) {
@@ -298,7 +300,15 @@ export function renderReport(report: Report, tool: ReportingTool): string {
     if (programmerCursor) {
       sections.push(`Programmer's cursor: ${programmerCursor.file}, line ${programmerCursor.line}, column ${programmerCursor.column}.`);
     }
-    if (!ended && !said) sections.push('Comment if useful, then call `listen` again.');
+    if (!ended && !said) {
+      sections.push(
+        report.navigatorCommentary === 'silent'
+          ? report.turn === 'programmer'
+            ? 'Wait for a direct request or handback; call `listen` again.'
+            : 'Continue the agent turn.'
+          : 'Comment if useful, then call `listen` again.',
+      );
+    }
   } else if (!said && !ended && report.waiting && report.commands !== undefined) {
     sections.push(tool === 'listen' ? 'Call `listen` again.' : 'Carry on as usual.');
   } else if (!said && !ended && report.waiting) {
@@ -321,7 +331,9 @@ export function renderReport(report: Report, tool: ReportingTool): string {
   // #128: the guide reaches the agent once, at `start`; this rule travels with each message, last, so it is read last.
   if (said && !ended) {
     sections.push(
-      'Answer what the programmer said first: in your next `step`, reply with a `say` or do what they asked using an action available on this turn. Do not call `listen` before you have.',
+      report.navigatorCommentary === 'silent' && report.turn === 'programmer'
+        ? 'Answer direct questions or requests before listening again; otherwise stay silent.'
+        : 'Answer what the programmer said first: in your next `step`, reply with a `say` or do what they asked using an action available on this turn. Do not call `listen` before you have.',
     );
   }
   return sections.length > 0 ? sections.join('\n\n') : 'Nothing to report.';

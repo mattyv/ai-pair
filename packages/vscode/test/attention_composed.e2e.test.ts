@@ -13,7 +13,7 @@ it('delivers a draft reply at the granted floor before releasing queued editing'
   vi.useFakeTimers();
   const { controller, editor, panel: events } = setup({ 'a.ts': '' });
   await controller.start();
-  const wiring = mock<PanelWiring>({ hosted: undefined, hostedEnabled: undefined });
+  const wiring = mock<PanelWiring>({ hosted: undefined, hostedEnabled: undefined, autoTakeTurnOnEdit: undefined });
   wiring.facepalm = undefined;
   wiring.controller.mockReturnValue(controller);
   wiring.calibration.mockReturnValue(mock());
@@ -60,7 +60,7 @@ it.each([
   controller.trace = (line) => {
     trace.push(line);
   };
-  const wiring = mock<PanelWiring>({ hosted: undefined, hostedEnabled: undefined });
+  const wiring = mock<PanelWiring>({ hosted: undefined, hostedEnabled: undefined, autoTakeTurnOnEdit: undefined });
   wiring.facepalm = undefined;
   wiring.controller.mockReturnValue(controller);
   wiring.calibration.mockReturnValue(mock());

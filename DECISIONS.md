@@ -55,9 +55,22 @@ successful checks finish immediately; this budget bounds a slow discovery
 path rather than adding a fixed startup delay.
 
 Muted narration keeps its position and completion promise pending. The native
-playback process retains its physical output lease while paused. The separate
-cross-application speech lock requested in #160 is not implemented on the base
-revision; its release and reacquisition remain that issue's responsibility.
+playback process retains its physical output lease while paused. On Linux,
+native playback also holds the shared mcp-tts speech lock while paused; it is
+released only after the player retires.
+
+## Shared Linux speech lock
+
+Supported Linux native playback uses the same private per-user advisory lock as
+mcp-tts, including during pauses, until the player exits. A lock waiter is
+bounded to 30 seconds and can be canceled. The native startup deadline allows
+35 seconds, the speech service allows 40 seconds per start, and the remote
+narration backstop includes that allowance per part. There is no FIFO promise.
+The guarantee requires both applications to resolve the same cache directory
+and use the lock; browser fallback and nonparticipating applications are
+outside it. Existing fallback for unsupported default-output systems remains;
+contention does not cause fallback. Other platforms are unchanged apart from
+the wider playback-start watchdog.
 
 ## Working method
 
@@ -164,8 +177,10 @@ revision; its release and reacquisition remain that issue's responsibility.
     narration. This keeps the main agent available during edits. Give the
     worker authority for one task at a time and revoke it on interruption.
     Coordinate narration with the worker's intended batches. The Worker tab
-    shows its activity, and chat can show milestones, every event, or no
-    worker events.
+    shows its activity separately from original worker messages forwarded by
+    the harness; absent forwarding it does not invent response text. An idle
+    tab explains that no activity has arrived. Chat can show milestones, every
+    event, or no worker events.
 -   A worker needs an explicit attachment to its owning session. A Codex
     subagent with access to the Pair tool could not read from the active main
     session in the spike. This establishes a limit in the tested Codex setup.
@@ -1337,6 +1352,28 @@ Remote attention cues use the existing narration job lease and a versioned,
 text-free command. A terminal acknowledgement requires observed output or a
 failure; cancellation retains the lease until output retirement is confirmed.
 
+## Automatic turn taking on edit
+
+`aiPair.autoTakeTurnOnEdit` is off by default. When enabled, an eligible edit in
+an active text editor requests the programmer turn through the existing owner.
+Undo, redo, tracked Pair edits, inactive-editor changes, and non-live sessions
+do not trigger this behavior. VS Code does not identify every change author,
+so an ambiguous active-editor change from another extension can be attributed
+to the programmer. The existing turn transition retains its interruption
+and manual-pause semantics. The workspace host owns the preference; the local
+companion forwards the setting and renders the owner's snapshot. A yellow Hand
+back button marks either a manual or automatic programmer turn.
+
+## Asking for help while driving
+
+During the programmer's turn, the hand button and its existing shortcut send
+an ordinary direct request for one hint, including in Silent mode. The
+programmer retains the turn. The agent is guided to use available cursor and
+edit context, or ask one focused question when context is unclear, without
+editing or starting ongoing commentary. No hint quality or model compliance is
+guaranteed. The existing raise, cancel and focus behavior during the agent turn
+is unchanged.
+
 ## Raising a hand during playback
 
 The controller owns a transient attention state: none, requested, or granted.
@@ -1413,11 +1450,16 @@ checks both fields and real calls rather than client presentation.
 
 ## Navigator commentary preference
 
-Keep one saved Quiet / Helpful / Coach preference for navigator text and voice.
+Keep one saved Silent / Quiet / Helpful / Coach preference for navigator text
+and voice. Silent suppresses unsolicited navigator comments and pointing while
+retaining direct answers and handback. The controller suppresses typing-pause
+wakeups in Silent; other reports carry guidance, which a model may not follow.
+Mode changes do not cancel queued work or current speech.
 Helpful is the default. Quiet omits routine first-pause reassurance; Coach adds
 useful explanations and connections to available, verified conversation
-history. Explicit programmer requests override the saved preference for the
-session. This is guidance to the agent, not an exact comment quota. Audio
+history. Direct programmer requests are answered in every mode. Ongoing
+commentary while writing requires changing Silent to another mode. This is
+guidance to the agent, not an exact comment quota. Audio
 remains independently enabled or muted.
 
 The workspace extension owns persistence alongside other general preferences;

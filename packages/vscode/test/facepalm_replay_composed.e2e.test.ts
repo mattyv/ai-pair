@@ -83,6 +83,7 @@ it('HistoryNeverSends: restored history cannot target a fresh owner reusing its 
     const wiring = mock<PanelWiring>({
       hosted: undefined,
       hostedEnabled: undefined,
+      autoTakeTurnOnEdit: undefined,
       workerEnabled: { get: () => false, set: () => {} },
       workerModel: { get: () => '', set: () => {} },
       workerVisibility: { get: () => 'milestones', set: () => {} },
