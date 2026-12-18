@@ -101,6 +101,8 @@ async function observerPaths(api: Api, root: string): Promise<void> {
     await controller.start('closed before grant', root);
     posted.length = 0;
     controller.requestAttention();
+    // Disconnect first so ending closes the suspended session before the pending boundary resumes.
+    controller.disconnect();
     controller.endSession();
     await sleep(POLL_MS);
     assert.ok(!shown(grantedEvent));
@@ -126,7 +128,10 @@ async function observerPaths(api: Api, root: string): Promise<void> {
     };
     controller.userEdit(path.join(root, 'reentrant.txt'), 'a', 'ab', [{ offset: 1, deleteLength: 0, text: 'b' }], true);
     const editReport = await listening;
-    assert.deepEqual(editReport.events.map((event) => event.kind), ['edit', 'turn', 'message']);
+    assert.deepEqual(
+      editReport.events.map((event) => event.kind),
+      ['edit', 'turn', 'message'],
+    );
     controller.onDiagnostic = undefined;
     controller.endSession();
 
