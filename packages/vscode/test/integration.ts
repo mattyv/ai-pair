@@ -558,6 +558,7 @@ export async function run(): Promise<void> {
     { say: 'x', speech_delivery: 5 },
     { say: 5, speak: true },
     { delete: false },
+    { save: false },
     { run: 'true', wait: '2' },
     { type: ['x'] },
     { type: 5 },

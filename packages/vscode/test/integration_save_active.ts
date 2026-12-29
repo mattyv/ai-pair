@@ -35,6 +35,24 @@ export async function saveActivePaths(api: Api, root: string): Promise<void> {
     assert.equal(fs.readFileSync(otherFile, 'utf8'), 'other');
     assert.equal(other.isDirty, true);
 
+    await api.controller.step([{ save: true }]);
+    assert.equal((await api.controller.step([])).batches[0]?.status, 'completed');
+    assert.equal(fs.readFileSync(activeFile, 'utf8'), 'formatted programmer active');
+
+    await view.edit((edit) => {
+      edit.insert(new vscode.Position(0, 0), 'pending ');
+    });
+    api.controller.endSession();
+    await api.controller.start('save missing active integration');
+    fs.unlinkSync(activeFile);
+    await api.controller.step([{ save: true }, { run: `touch '${marker}'`, wait: 5 }]);
+    const missing = await api.controller.step([]);
+    assert.equal(missing.batches[0]?.status, 'failed');
+    assert.equal(missing.batches[0]?.error?.kind, 'save_failed');
+    assert.equal(fs.existsSync(marker), false);
+    fs.writeFileSync(activeFile, 'restored');
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+
     const untitled = await vscode.workspace.openTextDocument({ content: 'untitled' });
     await vscode.window.showTextDocument(untitled);
     await api.controller.step([{ save: true }, { run: `touch '${marker}'`, wait: 5 }]);
@@ -45,6 +63,7 @@ export async function saveActivePaths(api: Api, root: string): Promise<void> {
   } finally {
     participant.dispose();
     api.controller.endSession();
+    if (!fs.existsSync(activeFile)) fs.writeFileSync(activeFile, 'restored');
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
     await vscode.window.showTextDocument(other);
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
