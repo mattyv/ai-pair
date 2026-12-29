@@ -87,6 +87,7 @@ export class FakeEditor implements EditorPort {
     this.saved.push(file);
     return Promise.resolve();
   }
+  readonly saveActiveFile = vi.fn<EditorPort['saveActiveFile']>(() => Promise.resolve({ saved: true }));
   renderCursor(cursor: CursorView | undefined, state: AgentState, focus: Focus): void {
     this.cursor = cursor;
     this.state = state;

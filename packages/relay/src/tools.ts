@@ -191,6 +191,7 @@ const actionSchema = z.union(
         .describe('Split an adjacent matching pair in Python or JSON code, placing the cursor on an indented new line.'),
     }),
     action({ delete: z.literal(true).describe('Delete the current selection; `select` first.') }),
+    action({ save: z.literal(true).describe('Save the active workspace file, including programmer edits.') }),
     action({
       point: spanSchema.describe(
         "Highlight code without editing it or moving your cursor, to talk about it: point first, then `say` what's there. The code is given as for `select`. The programmer's view goes to the pointed code, and comes back to your cursor with your next move or edit.",

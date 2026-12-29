@@ -62,7 +62,7 @@ Code goes without a spec for one of these reasons:
 | `type`, `delay` | `Actions`, `Turns`; atomic chunks: `Typing`; grouped chunks and reading: `CodePlayback`; final marker: `PlaybackAnchor` |
 | `edit`, `transform`, `transformScene`, `mapThrough`, `touch` | `Player`, `Reload` |
 | `unseen`, `locate`, `span` | `Rehearsal` (`Accept`); finding text: `Places` |
-| `save`, `runCommand`, `confirm` | `RunBox`, `Actions`; the save: `EditorAdapter` |
+| `save`, `runCommand`, `confirm` | `RunBox`, `Actions`; active save and failure ordering: `SaveActive`; save attribution: `EditorAdapter` |
 | `follow` | `Scroll` (`Move`); the highlighted reading target: `PlaybackAnchor` |
 | `code`, `codeAt`, `clearPoint`, `render`, `displayPath`, `resolvePath`, `agentPath`, `config`, `speed`, `readingSpeed` | Pure, Format |
 
@@ -329,3 +329,7 @@ tests rather than modeled.
 
 `HandHelp` maps the turn-specific hand shortcut to the ordinary message and
 receipt path, and preserves the independent manual pause.
+
+Explicit active-file saves, including playback ordering and the existing
+Pair-edit autosave, are modeled by `SaveActive`; shared protocol and relay
+schemas check action shape.

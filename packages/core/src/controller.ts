@@ -289,7 +289,7 @@ function describeReport(report: Report): string {
 function cursorAnchor(actions: Action[]): CursorAnchor | undefined {
   for (const [i, action] of actions.entries()) {
     if (typeof action !== 'object' || action === null) return undefined;
-    if ('say' in action || 'run' in action || 'point' in action) continue;
+    if ('say' in action || 'run' in action || 'point' in action || 'save' in action) continue;
     const place = 'move' in action ? action.move : 'select' in action ? action.select : undefined;
     const relativeMove = 'move' in action && action.move?.to === 'next_close';
     return { index: i + 1, action, anchored: !relativeMove && place?.file !== undefined && place?.line !== undefined };

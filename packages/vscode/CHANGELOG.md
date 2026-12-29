@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.65.0
+
+-   Ask Pair to save the active workspace file, including your edits, before
+    running a command. A failed save stops the batch. Restart your agent
+    after reloading VS Code to pick up the new relay protocol.
+
 ## 0.64.0
 
 -   Reuse idle AI Pair terminals in the same directory after automatic display

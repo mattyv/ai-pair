@@ -329,8 +329,8 @@ picked; one click tells Facepalm how it actually went, which tunes its later
 reads, and the panel replies "Thanks — Facepalm will learn from this." No
 technical detail, such as the reading's ID, appears anywhere in the panel.
 
-For Remote SSH, install AI Pair 0.64.0 on the remote host and AI Pair Local
-Audio 0.64.0 on your local machine. Install Facepalm only on the local machine,
+For Remote SSH, install AI Pair 0.65.0 on the remote host and AI Pair Local
+Audio 0.65.0 on your local machine. Install Facepalm only on the local machine,
 and run the approval command there. Local Audio carries Facepalm feedback and
 settings over Pair's existing companion connection, including when speech is
 disabled or uses a cloud provider. Camera frames and the approval token stay
@@ -431,6 +431,7 @@ account. While you pair:
 | recall a sent reply | put the caret at the start of the reply box and press Up; Down returns toward the unsent draft. Edit and press Enter to send. |
 | ask about some code | select it in the editor, then reply: the selection goes along (**x** leaves it out) |
 | inspect a file changed outside the editor | click its path in the notice to open the Git diff when available, or the file itself |
+| save your edits before testing | Leave the workspace file active and ask Pair to "save this file and run the tests". Hand back the turn if needed. If saving fails, the tests won't start. |
 | let it run a command | **Run once**, **Allow this command**, **Allow all for session**, or **Skip**; **Show terminal** reveals the command's terminal |
 | stop it right now | **Interrupt**, or just edit the code: any edit interrupts |
 | look around | scroll or switch files. By default, playback pauses until you **Resume**, which brings you back to the agent's cursor |
@@ -460,7 +461,7 @@ agent (Claude Code, ...) ── stdio MCP ──▶ pair-mcp ── local WebSoc
 ```
 
 The agent submits small batches of actions: say, move, select, type, newline,
-delete, point, run. The extension plays them at a human pace and reports back exactly
+delete, point, save, run. The extension plays them at a human pace and reports
 what happened, including everything you did in the meantime. The agent plans its
 next batch while you watch the current one, which hides most of its thinking
 time. And it's never more than one batch ahead, so your interruptions land

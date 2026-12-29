@@ -8,6 +8,7 @@ import {
   MissingFile,
   samePath,
   withinFolder,
+  type ActiveFileSave,
   type AgentState,
   type Change,
   type CommandDiagnostic,
@@ -334,6 +335,23 @@ export class VsCodeEditor implements EditorPort, vscode.Disposable {
   async save(file: string): Promise<void> {
     const doc = this.openDocument(file);
     if (doc?.isDirty !== true) return;
+    await this.saveDocument(doc);
+  }
+
+  /** Saves the workspace document active when playback reaches the save action. */
+  async saveActiveFile(): Promise<ActiveFileSave> {
+    const doc = vscode.window.activeTextEditor?.document;
+    if (doc === undefined || doc.uri.scheme !== 'file' || !this.inWorkspace(doc.uri.fsPath)) return { saved: false };
+    try {
+      if (doc.isDirty) await this.saveDocument(doc);
+      return { saved: true };
+    } catch {
+      return { saved: false, file: doc.uri.fsPath };
+    }
+  }
+
+  private async saveDocument(doc: vscode.TextDocument): Promise<void> {
+    const file = doc.uri.fsPath;
     // First a round trip to the main thread: its answer comes after every change event VS Code sent
     // before it, so a change made before this save is handled before `saving` says otherwise (#40):
     // specs/EditorAdapter.tla, `StartSave`.

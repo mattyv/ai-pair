@@ -22,6 +22,26 @@ function reload(editor: ReturnType<typeof setup>['editor']): void {
 
 // With the test config, a beat is 100 ms and `type` takes 100 ms per character.
 
+describe('saving the active file across rehearsal and playback', () => {
+  it('SaveActive: rehearses silently and saves once during playback', async () => {
+    const { editor, controller } = setup({ 'a.ts': '' });
+    await controller.start();
+    await controller.step([{ save: true }]);
+    await until(controller.step([]));
+    expect(editor.saveActiveFile).toHaveBeenCalledOnce();
+  });
+
+  it('SaveFails: stops the batch before a command', async () => {
+    const { editor, controller } = setup({ 'a.ts': '' });
+    editor.saveActiveFile.mockResolvedValue({ saved: false });
+    await controller.start();
+    await controller.step([{ save: true }, { run: 'test' }]);
+    const report = await until(controller.step([]));
+    expect(report.batches[0]?.error?.kind).toBe('save_failed');
+    expect(editor.commands).toHaveLength(0);
+  });
+});
+
 describe('where the controller and the player meet', () => {
   it('Attention: holds later edits until the requested floor is released after speech drains', async () => {
     const { promise, resolve } = Promise.withResolvers<void>();

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { EVENT_SCHEMA, WORKER_CAPABILITY_LIMIT, WORKER_GRANT_SCHEMA, WORKER_PROVIDER_SCHEMA, WORKER_TEXT_LIMIT } from '../src/schemas';
+import {
+  ACTION_SCHEMA,
+  EVENT_SCHEMA,
+  WORKER_CAPABILITY_LIMIT,
+  WORKER_GRANT_SCHEMA,
+  WORKER_PROVIDER_SCHEMA,
+  WORKER_TEXT_LIMIT,
+} from '../src/schemas';
 
 describe('worker wire values', () => {
   it('accepts a bounded completion and rejects an oversized one', () => {
@@ -19,4 +26,11 @@ it('accepts only the supported worker providers', () => {
   expect(WORKER_PROVIDER_SCHEMA.safeParse('codex').success).toBe(true);
   expect(WORKER_PROVIDER_SCHEMA.safeParse('claude').success).toBe(true);
   expect(WORKER_PROVIDER_SCHEMA.safeParse('other').success).toBe(false);
+});
+
+it('accepts only an isolated explicit save', () => {
+  expect(ACTION_SCHEMA.safeParse({ save: true }).success).toBe(true);
+  for (const action of [{ save: false }, { save: true, file: 'a' }, { save: true, run: 'x' }, { run: 'x', save: true }]) {
+    expect(ACTION_SCHEMA.safeParse(action).success).toBe(false);
+  }
 });

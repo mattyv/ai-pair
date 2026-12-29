@@ -9,14 +9,14 @@
     <title>AI Pair architecture</title>
     <style>
       :root {
-        --bg: #012624;
-        --panel: #013f3b;
-        --border: #01534f;
-        --fg: #edfffe;
-        --muted: #93e6e2;
-        --accent: #07e5db;
-        --accent-grad: linear-gradient(100deg, #93e6e2, #ebcbef);
-        --accent-text: #012624;
+        --bg: #0d1117;
+        --panel: #161b22;
+        --border: #30363d;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --accent: #58a6ff;
+        --accent-grad: linear-gradient(100deg, #58a6ff, #bc8cff);
+        --accent-text: #0d1117;
         --archi-text-scale: 1;
       }
       #app.viewer-mode #edit-toggle,
@@ -309,7 +309,7 @@
         justify-content: space-between;
         gap: 10px;
         background: var(--accent);
-        color: #012624;
+        color: #0d1117;
         border-radius: 6px;
         padding: 8px 12px;
         margin: 8px 0 12px;
@@ -417,7 +417,7 @@
         color: var(--muted);
       }
       .comment {
-        background: #012624;
+        background: #0d1117;
         border: 1px solid var(--border);
         border-radius: 8px;
         padding: 8px 10px;
@@ -441,7 +441,7 @@
       #addbox {
         width: 100%;
         min-height: 54px;
-        background: #012624;
+        background: #0d1117;
         color: var(--fg);
         border: 1px solid var(--border);
         border-radius: 8px;
@@ -622,7 +622,7 @@
         z-index: 1;
         transform: translate(-50%, -50%);
         background: var(--accent);
-        color: #012624;
+        color: #0d1117;
         font-size: calc(11px * var(--archi-text-scale));
         font-weight: 700;
         border-radius: 999px;
@@ -651,7 +651,7 @@
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
       }
       .cmt-bubble .cmt {
-        background: #012624;
+        background: #0d1117;
         border: 1px solid var(--border);
         border-radius: 6px;
         padding: 6px 8px;
@@ -667,7 +667,7 @@
         margin-top: 12px;
       }
       .thread-item {
-        background: #012624;
+        background: #0d1117;
         border: 1px solid var(--border);
         border-radius: 8px;
         padding: 8px 10px;
@@ -955,7 +955,7 @@
         border: 1px dashed var(--fg);
       }
       .thread-comment {
-        background: #012624;
+        background: #0d1117;
         border: 1px solid var(--border);
         border-radius: 4px;
         padding: 5px 7px;
@@ -1053,7 +1053,7 @@
       <div id="main">
         <div id="toolbar">
           <span id="diagram-name" title="Open diagram">AI Pair architecture</span>
-          <button class="type-tab active" data-type="overview" style="border-color: #07e5db; color: #07e5db">Overview</button>
+          <button class="type-tab active" data-type="overview" style="border-color: #58a6ff; color: #58a6ff">Overview</button>
           <button class="type-tab" data-type="architecture" style="">Architecture</button>
           <button class="type-tab" data-type="flow" style="">Flow</button>
           <button class="type-tab" data-type="dataflow" style="">Data Flow</button>
@@ -35510,7 +35510,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
               nodes: [
                 {
                   id: "call",
-                  label: "Agent calls a tool (start, step, listen, end, read, calibrate)",
+                  label: "Agent calls a Pair tool",
                   step: 1,
                   files: ["packages/relay/src/server.ts", "packages/relay/src/tools.ts"],
                   group: "relay",
@@ -35845,7 +35845,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
             origin: "llm",
             generation: {
               focus:
-                "Action Batch Playback \u2014 A batch of actions (say, move, select, type, delete, point, run) is validated, rehearsed in memory, queued, and played by the Player at human pace with line identity tracking, programmer interrupts and outside edits, and a BatchResult for each batch.",
+                "Action Batch Playback \u2014 A batch of actions (say, move, select, type, type_fast, newline, delete, point, save, run) is validated, rehearsed in memory, queued, and played by the Player at human pace with line identity tracking, programmer interrupts and outside edits, and a BatchResult for each batch.",
             },
             doc: {
               type: "flow",
@@ -38282,10 +38282,10 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 861,
                   y: 468,
                   members: [
-                    "+ start(task?, root?, rules?): Promise<Report>",
-                    "+ step(actions, signal?): Promise<Report>",
-                    "+ listen(signal?): Promise<Report>",
-                    "+ end(summary?, signal?): Promise<Report>",
+                    "+ start(task?, root?, rules?): Promise\u003cReport>",
+                    "+ step(actions, signal?): Promise\u003cReport>",
+                    "+ listen(signal?): Promise\u003cReport>",
+                    "+ end(summary?, signal?): Promise\u003cReport>",
                     "+ userEdit(file, before, after, changes): void",
                     "+ pause(reason?): void",
                     "- session: Session | undefined",
@@ -38302,10 +38302,10 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                     "- server: WebSocketServer",
                     "- token: string",
                     "- owner: WebSocket | undefined",
-                    "+ start(): Promise<void>",
+                    "+ start(): Promise\u003cvoid>",
                     "+ writeDiscovery(): void",
                     "+ dispose(): void",
-                    "- dispatch(ws, tool, args, signal, connectionId): Promise<unknown>",
+                    "- dispatch(ws, tool, args, signal, connectionId): Promise\u003cunknown>",
                   ],
                 },
                 {
@@ -38315,10 +38315,10 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 894,
                   y: 816,
                   members: [
-                    "+ play(id, actions): Promise<result>",
+                    "+ play(id, actions): Promise\u003cresult>",
                     "+ transform(file, change): void",
-                    "+ codeAt(cursor): Promise<Code>",
-                    "+ currentSpeech: Promise<void>",
+                    "+ codeAt(cursor): Promise\u003cCode>",
+                    "+ currentSpeech: Promise\u003cvoid>",
                   ],
                 },
                 {
@@ -38328,7 +38328,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 996.5,
                   y: 687,
                   members: [
-                    "+ rehearse(editor, config, from, actions, knows, mode): Promise<result>",
+                    "+ rehearse(editor, config, from, actions, knows, mode): Promise\u003cresult>",
                     "+ followChange(r, file, after, changes): void",
                   ],
                 },
@@ -38353,7 +38353,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 245,
                   y: 963,
                   members: [
-                    "+ sleep(ms): Promise<void>",
+                    "+ sleep(ms): Promise\u003cvoid>",
                     "+ isInterrupted: boolean",
                     "+ signal: AbortSignal",
                     "+ pause(): void",
@@ -38391,10 +38391,11 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 2114.25,
                   y: 954,
                   members: [
-                    "+ EditorPort.edit(file, offset, deleteLength, text, options): Promise<void>",
-                    "+ EditorPort.runCommand(command, options): Promise<CommandOutcome>",
+                    "+ EditorPort.edit(file, offset, deleteLength, text, options): Promise\u003cvoid>",
+                    "+ EditorPort.saveActiveFile(): Promise\u003cActiveFileSave>",
+                    "+ EditorPort.runCommand(command, options): Promise\u003cCommandOutcome>",
                     "+ PanelPort.post(event): void",
-                    "+ NarrationPort.speak(text, delivery?): Promise<void>",
+                    "+ NarrationPort.speak(text, delivery?): Promise\u003cvoid>",
                     "+ NarrationPort.cancel(): void",
                   ],
                 },
@@ -38405,8 +38406,8 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 617.5,
                   y: 1248,
                   members: [
-                    "+ edit(file, offset, deleteLength, text, options): Promise<void>",
-                    "+ runCommand(command, options): Promise<CommandOutcome>",
+                    "+ edit(file, offset, deleteLength, text, options): Promise\u003cvoid>",
+                    "+ runCommand(command, options): Promise\u003cCommandOutcome>",
                     "+ renderCursor(cursor, state, focus): void",
                   ],
                 },
@@ -38424,7 +38425,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/terminal.ts"],
                   x: 650.5,
                   y: 1449,
-                  members: ["+ run(command, options): Promise<CommandOutcome>"],
+                  members: ["+ run(command, options): Promise\u003cCommandOutcome>"],
                 },
                 {
                   id: "speechservice",
@@ -38433,9 +38434,9 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 2357.5,
                   y: 1230,
                   members: [
-                    "+ speak(text, delivery?): Promise<void>",
-                    "+ attentionCue(): Promise<void>",
-                    "+ waitForRetirement(signal): Promise<boolean>",
+                    "+ speak(text, delivery?): Promise\u003cvoid>",
+                    "+ attentionCue(): Promise\u003cvoid>",
+                    "+ waitForRetirement(signal): Promise\u003cboolean>",
                     "+ pause(): void",
                     "+ resume(): void",
                     "+ cancel(): void",
@@ -38447,7 +38448,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/speech_lifecycle.ts"],
                   x: 2390.75,
                   y: 1440,
-                  members: ["+ snapshot(): SpeechLifecycleSnapshot", "+ acquire(): Promise<SpeechLifecycleResult>"],
+                  members: ["+ snapshot(): SpeechLifecycleSnapshot", "+ acquire(): Promise\u003cSpeechLifecycleResult>"],
                 },
                 {
                   id: "localclient",
@@ -38455,7 +38456,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/speech_local_client.ts"],
                   x: 1492.5,
                   y: 1578,
-                  members: ["- state: LocalClientState", "+ synthesize(request): Promise<LocalSynthesisOutcome>", "+ cancel(): void"],
+                  members: ["- state: LocalClientState", "+ synthesize(request): Promise\u003cLocalSynthesisOutcome>", "+ cancel(): void"],
                 },
                 {
                   id: "gpuslot",
@@ -38463,7 +38464,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/speech_gpu_slot.ts"],
                   x: 2371.25,
                   y: 1587,
-                  members: ["+ tryAcquireGpuProcessSlot(): release | undefined", "+ withGpuProcessSlot(op): Promise<T>"],
+                  members: ["+ tryAcquireGpuProcessSlot(): release | undefined", "+ withGpuProcessSlot(op): Promise\u003cT>"],
                 },
                 {
                   id: "gpuclient",
@@ -38479,7 +38480,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/speech_service.ts"],
                   x: 3681.25,
                   y: 1440,
-                  members: ["+ play(...): Promise<void>", "+ stop(): void"],
+                  members: ["+ play(...): Promise\u003cvoid>", "+ stop(): void"],
                 },
                 {
                   id: "companionout",
@@ -38487,7 +38488,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/audio-ui/src/companion_output.ts"],
                   x: 3455.25,
                   y: 1698,
-                  members: ["+ play(...): Promise<void>", "+ stop(): void"],
+                  members: ["+ play(...): Promise\u003cvoid>", "+ stop(): void"],
                 },
                 {
                   id: "outputrouter",
@@ -38495,7 +38496,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/speech_output_router.ts"],
                   x: 3691.25,
                   y: 1698,
-                  members: ["+ play(...): Promise<void>", "+ stop(): void"],
+                  members: ["+ play(...): Promise\u003cvoid>", "+ stop(): void"],
                 },
                 {
                   id: "audioadapter",
@@ -38504,11 +38505,11 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 3361.5,
                   y: 1800,
                   members: [
-                    "+ admit(owner, choice): Promise<AudioLease>",
-                    "+ play(lease, wav, part?): Promise<void>",
-                    "+ pause(owner): Promise<void>",
-                    "+ resume(owner): Promise<void>",
-                    "+ stop(owner): Promise<void>",
+                    "+ admit(owner, choice): Promise\u003cAudioLease>",
+                    "+ play(lease, wav, part?): Promise\u003cvoid>",
+                    "+ pause(owner): Promise\u003cvoid>",
+                    "+ resume(owner): Promise\u003cvoid>",
+                    "+ stop(owner): Promise\u003cvoid>",
                     "+ onEvent(listener): Disposable",
                   ],
                 },
@@ -38519,9 +38520,9 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 3361.5,
                   y: 2004,
                   members: [
-                    "+ admit(owner, choice): Promise<AudioLease>",
-                    "+ play(lease, wav, part?): Promise<void>",
-                    "+ stop(owner): Promise<void>",
+                    "+ admit(owner, choice): Promise\u003cAudioLease>",
+                    "+ play(lease, wav, part?): Promise\u003cvoid>",
+                    "+ stop(owner): Promise\u003cvoid>",
                   ],
                 },
                 {
@@ -38530,7 +38531,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/audio-native/src/admission.ts"],
                   x: 2800.25,
                   y: 2133,
-                  members: ["+ admit(owner, choice): Promise<AudioLease>"],
+                  members: ["+ admit(owner, choice): Promise\u003cAudioLease>"],
                 },
                 {
                   id: "ownership",
@@ -38546,7 +38547,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/audio-native/src/playback.ts"],
                   x: 3148.25,
                   y: 2124,
-                  members: ["+ start(job): void", "+ retire(owner): Promise<void>"],
+                  members: ["+ start(job): void", "+ retire(owner): Promise\u003cvoid>"],
                 },
                 {
                   id: "helperbackend",
@@ -38554,7 +38555,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/audio-native/src/helper_backend.ts"],
                   x: 3370.75,
                   y: 2226,
-                  members: ["+ list(): Promise<AudioDevice[]>", "+ capabilities(): Promise<AudioCapabilities>"],
+                  members: ["+ list(): Promise\u003cAudioDevice[]>", "+ capabilities(): Promise\u003cAudioCapabilities>"],
                 },
                 {
                   id: "verifiedbackend",
@@ -38562,7 +38563,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/audio-native/src/verified_backend.ts"],
                   x: 3410.25,
                   y: 2133,
-                  members: ["+ list(): Promise<AudioDevice[]>"],
+                  members: ["+ list(): Promise\u003cAudioDevice[]>"],
                 },
                 {
                   id: "linuxbackend",
@@ -38570,7 +38571,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/audio-native/src/linux_backend.ts"],
                   x: 3819.25,
                   y: 2133,
-                  members: ["+ list(): Promise<AudioDevice[]>"],
+                  members: ["+ list(): Promise\u003cAudioDevice[]>"],
                 },
                 {
                   id: "nativeoutdriver",
@@ -38602,7 +38603,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/audio-ui/src/companion_narration.ts"],
                   x: 1730,
                   y: 834,
-                  members: ["+ speak(text, delivery?): Promise<void>", "+ cancel(): void"],
+                  members: ["+ speak(text, delivery?): Promise\u003cvoid>", "+ cancel(): void"],
                 },
                 {
                   id: "localconn",
@@ -38618,7 +38619,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/audio-ui/src/attachment_gate.ts"],
                   x: 493,
                   y: 531,
-                  members: ["+ prepare(...): Promise<LocalAudioPrepared>"],
+                  members: ["+ prepare(...): Promise\u003cLocalAudioPrepared>"],
                 },
                 {
                   id: "workspacesession",
@@ -38634,7 +38635,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/remote_narration.ts"],
                   x: 2745.25,
                   y: 1266,
-                  members: ["+ speak(text, delivery?): Promise<void>", "+ cancel(): void"],
+                  members: ["+ speak(text, delivery?): Promise\u003cvoid>", "+ cancel(): void"],
                 },
                 {
                   id: "panelplacement",
@@ -38642,7 +38643,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/panel_placement.ts"],
                   x: 529.5,
                   y: 321,
-                  members: ["+ prepare(): Promise<PanelOwner>"],
+                  members: ["+ prepare(): Promise\u003cPanelOwner>"],
                 },
                 {
                   id: "commandchannel",
@@ -38650,7 +38651,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/protocol/src/command_channel.ts"],
                   x: 3066.25,
                   y: 1275,
-                  members: ["+ send(command): Promise<T>"],
+                  members: ["+ send(command): Promise\u003cT>"],
                 },
                 {
                   id: "editorlink",
@@ -38659,8 +38660,8 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 1356,
                   y: 102,
                   members: [
-                    "+ call(tool, args, signal): Promise<unknown>",
-                    "+ diagnose(folders): Promise<unknown>",
+                    "+ call(tool, args, signal): Promise\u003cunknown>",
+                    "+ diagnose(folders): Promise\u003cunknown>",
                     "+ locate(folders): string",
                     "+ handBack(report): void",
                     "+ close(): void",
@@ -38672,7 +38673,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/relay/src/server.ts", "packages/relay/src/main.ts"],
                   x: 1359,
                   y: 0,
-                  members: ["+ createServer(link, guide, cwd): McpServer", "+ serve(options): Promise<void>"],
+                  members: ["+ createServer(link, guide, cwd): McpServer", "+ serve(options): Promise\u003cvoid>"],
                 },
                 {
                   id: "protocol",
@@ -38699,7 +38700,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   files: ["packages/vscode/src/extension.ts"],
                   x: 797,
                   y: 129,
-                  members: ["+ activate(context): Api", "+ deactivate(): Promise<void>"],
+                  members: ["+ activate(context): Api", "+ deactivate(): Promise\u003cvoid>"],
                 },
                 {
                   id: "diagnostics",
@@ -38921,7 +38922,7 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                   x: 1421.75,
                   y: 537,
                   members: [
-                    "say|move|select|type|type_fast|newline|delete|point|run",
+                    "say|move|select|type|type_fast|newline|delete|point|save|run",
                     "speak: bool",
                     "speech_mode: wait|continue",
                     "speech_delivery: SpeechDelivery",
@@ -40262,7 +40263,6 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
             },
             doc: {
               type: "dataflow",
-              autoLayoutApplied: false,
               nodes: [
                 {
                   id: "fp-controller",
@@ -40360,8 +40360,6 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
                 { id: "fp-local", label: "Local machine", labelPosition: { x: 12, y: 7 } },
               ],
               comments: {},
-              focus:
-                "The UI host owns Facepalm credentials and resources. Settings and passive recheck have page-scoped results, deadlines and sanitized failures; physical close gates replacement. Camera frames and tokens stay local.",
             },
           },
           {
@@ -40922,14 +40920,14 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
         },
         orphans: { invalidFileRefs: [], danglingEdges: [], unknownGroups: [] },
         theme: {
-          bg: "#012624",
-          panel: "#013F3B",
-          border: "#01534F",
-          fg: "#EDFFFE",
-          muted: "#93E6E2",
-          accent: "#07E5DB",
-          accentGrad: "linear-gradient(100deg,#93E6E2,#EBCBEF)",
-          accentText: "#012624",
+          bg: "#0d1117",
+          panel: "#161b22",
+          border: "#30363d",
+          fg: "#e6edf3",
+          muted: "#8b949e",
+          accent: "#58a6ff",
+          accentGrad: "linear-gradient(100deg,#58a6ff,#bc8cff)",
+          accentText: "#0d1117",
         },
         evolutionColors: {
           added: { stroke: "#3DDC97", fill: "#123F32" },

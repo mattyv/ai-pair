@@ -860,10 +860,13 @@ describe('steps and their batches', () => {
     h.controller.userInterrupt();
     await report(h.controller.step(SAY));
     const type: Action = { type: `x${CURSOR_MARKER}` };
-    const refused = await report(h.controller.step([{ say: 'Again.' }, { point: { line: 1, text: 'x' } }, { run: 'ls' }, type]));
-    expect(refused.rejected).toMatchObject({ index: 4, action: type, error: { kind: 'unanchored' } });
+    const refused = await report(
+      h.controller.step([{ say: 'Again.' }, { point: { line: 1, text: 'x' } }, { run: 'ls' }, { save: true }, type]),
+    );
+    expect(refused.rejected).toMatchObject({ index: 5, action: type, error: { kind: 'unanchored' } });
     expect((await report(h.controller.step([{ select: { line: 1, text: 'x' } }]))).rejected?.error.kind).toBe('unanchored');
     expect((await report(h.controller.step([{ say: 'Only words.' }]))).rejected).toBeUndefined();
+    expect((await report(h.controller.step([{ save: true }]))).rejected).toBeUndefined();
     await report(h.controller.step([ANCHORED]));
     await report(h.controller.step([]));
     expect((await report(h.controller.step([type]))).rejected?.error.kind).toBe('file_required');

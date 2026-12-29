@@ -1758,3 +1758,24 @@ request and response schemas unchanged apart from description text. Codex
 versions are accepted. Guidance does not guarantee response quality. External
 Pair sessions receive their own pairing guide. No lifecycle or trust boundary
 changes.
+
+## Saving the active workspace file on request (#176)
+
+Use a pathless `{ "save": true }` action for "save this file and run the
+tests". The active editor can differ from the agent cursor. Resolve it at
+playback, when the save takes effect. A tab switch while a batch is queued
+can change which file it targets. Capture the document once so later focus
+changes cannot redirect the write. Only an active file in the workspace
+qualifies. A clean document succeeds without a write. Keep the existing
+pre-save filesystem check for dirty files. If the file disappeared from
+disk, leave recovery to the programmer to avoid recreating a deleted file.
+
+Player enforces the existing turn rules and awaits the save before the next
+action. Rehearsal has no disk effects. VS Code runs its usual save participants
+and conflict checks. Report an unavailable target or failed write as
+`save_failed`. Exclude a failed target from batch cleanup to avoid retrying
+it. Keep automatic saves of other Pair edits and command approval unchanged.
+
+Editor-relay wire version 10 requires matching peers because a report can
+carry the new action in its unplayed or rejected work. The Local Audio
+protocol is unchanged.

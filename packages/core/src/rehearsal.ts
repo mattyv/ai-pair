@@ -69,6 +69,9 @@ class MemoryEditor implements PlayerEditor {
   }
 
   async save(): Promise<void> {}
+  saveActiveFile(): Promise<{ saved: true }> {
+    return Promise.resolve({ saved: true });
+  }
   renderPoint(): void {}
   follow(): void {}
 

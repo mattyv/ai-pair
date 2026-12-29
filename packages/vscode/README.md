@@ -1,7 +1,11 @@
 # AI Pair
 
-With Remote SSH, install AI Pair 0.64.0 on the remote host and AI Pair Local
-Audio 0.64.0 locally. Install and turn on Facepalm on the local machine, then
+Ask Pair to "save this file and run the tests" to include your unsaved edits.
+Keep the workspace file active until the save starts. Pair uses VS Code's
+normal save, including format-on-save, and stops if the save fails.
+
+With Remote SSH, install AI Pair 0.65.0 on the remote host and AI Pair Local
+Audio 0.65.0 locally. Install and turn on Facepalm on the local machine, then
 run `facepalm-daemon approve ai-pair` there. Pair Settings shows the local
 Facepalm status and opens its local settings. This works with speech disabled,
 cloud speech, or local speech. Camera frames and approval tokens stay local;

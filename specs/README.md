@@ -177,6 +177,7 @@ inside `<< >>` and `{ }`), so the specs are not run through it.
 | `Reload.cfg` | `NumLines = 5` lines, any of them changed on disk, a selection at a line's start or not | holds | 320 |
 | `Rehearsal.cfg` | full configured bounds | not completed for this change | |
 | `Rehearsal.cfg` (reduced) | `MaxLines = 2`, `MaxOthers = 1`, `MaxProgrammerEdits = 1`, `MaxBatches = 1`, `MaxQueued = 2` | holds | 11,712 |
+| `SaveActive.cfg` | two files, active selection and dirty bits; fairness for rehearsal, save and command | holds | 1,348 |
 | `BatchFile.cfg` | files `sourceFile`, `destinationFile`, and `otherFile`, `MaxActions = 4` actions a batch, `FallBackToNamed = TRUE`, `CursorInNamed = TRUE`, a selection or none | holds | 330 |
 | `Diagnostics.cfg` | `MaxBatches = 3`, provider available or not, completed, interrupted, and failed batches | holds | 168 |
 | `Actions.cfg` | every batch of up to 2 actions, an interrupt at any await, including a rejected typing edit | holds | 3,115 |
@@ -5142,3 +5143,30 @@ activity as original messages violated `OutputNotActivity`; leaving empty
 help after data violated `EmptyTruth`; copying output into Pair violated
 `NoOutputInPair`; disabling publishing violated `SomeActivity`; an invalid
 initial event violated `TypeOK`. Checks used temporary copies or configs.
+
+### `SaveActive`: explicit active-file save
+
+`SaveActive.cfg` checks two files, arbitrary active selection and dirty state,
+and agent or programmer turn. TLC explored 3,808 states (1,348 distinct).
+`Finishes` assumes weak fairness for rehearsal, the save outcomes, and the
+following command. The model treats saves atomically and abstracts editor
+callbacks, workspace identity, save participants and external disk changes.
+Existing Pair-edit autosave excludes a file whose explicit save failed.
+
+| Property | Implementation evidence |
+|---|---|
+| `NoRehearsalEffects`, `AgentTurnOnly` | `rehearsal.test.ts`: saves, points, and follows nowhere; `player.test.ts`: SaveTurn refuses to save during the programmer turn |
+| `ActiveOnly`, `CleanNoOp`, `SavesDirtyActive`, `NoOverwrite` | `editor.test.ts`: saves only the active workspace document and accepts a clean document; reports a failed save and retains the captured document when focus changes; `integration_save_active.ts` |
+| `FailureStops`, `NoRetry`, `AutoSavePairEdits`, `Finishes` | `player.test.ts`: SaveFails stops before a command and does not retry the failed file; SaveFails still saves other edited files and reports their failures; `session.e2e.test.ts`: SaveActive rehearses silently and saves once during playback |
+
+Mutation checks separately enabled rehearsal saves, continued after failure,
+allowed programmer-turn execution, and forced overwrite. They violated
+`NoRehearsalEffects`, `FailureStops`, `AgentTurnOnly`, and `NoOverwrite`,
+respectively. These checks use temporary configurations.
+
+Further mutations skipped the dirty save, saved all eligible files, wrote a
+clean file, retried a failed file, or omitted Pair autosave: respectively
+`SavesDirtyActive`, `ActiveOnly`, `CleanNoOp`, `NoRetry`, and
+`AutoSavePairEdits` caught them. Removing command execution and its fairness
+assumption violated `Finishes`. Fairness alone cannot guarantee progress if an
+external operation never settles; the model assumes that it does.

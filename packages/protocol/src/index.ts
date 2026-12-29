@@ -9,7 +9,7 @@ import type { Action, MoveTarget, SpanFields, ToolErrorCode } from './schemas';
 export const CURSOR_MARKER = '\u{258C}';
 
 /** The keys that name an action. An action object has exactly one of them. */
-export const ACTION_KINDS = ['say', 'move', 'select', 'type', 'type_fast', 'newline', 'delete', 'point', 'run'] as const;
+export const ACTION_KINDS = ['say', 'move', 'select', 'type', 'type_fast', 'newline', 'delete', 'point', 'run', 'save'] as const;
 
 /** The fields a `move` takes. */
 const MOVE_FIELDS = ['file', 'line', 'at', 'to', 'allow_multiple_closes'];
@@ -170,6 +170,7 @@ export function fieldsProblem(action: object): string | undefined {
       return '`newline` takes a nonempty `indent` of spaces or tabs.';
     }
   }
+  if ('save' in action && action.save !== true) return '`save` must be `true`. Joining actions or specifying a file is not supported.';
   if ('delete' in action && action.delete !== true) return '`delete` is `true`: it deletes the current selection.';
   if ('wait' in action && action.wait !== undefined && typeof action.wait !== 'number') return '`wait` is a number: the seconds to wait.';
   const place: unknown = 'move' in action ? action.move : 'select' in action ? action.select : 'point' in action ? action.point : undefined;

@@ -38,8 +38,8 @@ that message in place and keeps only its latest text for replay. Use
 `final: true` with a keyed message when all its text has arrived. Until
 then, Pair withholds an unfinished suffix that could be part of the grant.
 Output appears only in the Worker tab. It does not wake `listen`, play
-speech, or enter the main chat. This uses editor-relay wire version 9 and
-Local Audio panel protocol 12.
+speech, or enter the main chat. Worker output was introduced in editor-relay
+wire version 9 and Local Audio panel protocol 12.
 The worker activity setting controls whether routine progress appears in
 Pair chat. The main connection can call `worker_status` without draining a
 report. Worker responses do not consume or restore main-agent reports.
@@ -78,7 +78,7 @@ second cursor. The extension tracks it through the programmer's edits, like a
 marker.
 
 **Action.** A single visible operation: say something, move, select, type,
-delete, point, run a command.
+delete, point, save the active file, or run a command.
 
 **Batch.** An ordered list of actions submitted in one `step` call. A batch is
 the unit of planning: one idea, typically one narration plus the few edits it
@@ -305,6 +305,7 @@ type Action =
   | { newline: { indent: string } }
   | { delete: true }
   | { point: Span }
+  | { save: true }
   | { run: string, wait?: number }
 ```
 
@@ -417,12 +418,36 @@ next editing action.
 **Point, then say.** During the agent's turn, the view follows the pointed code,
 switching to its `file` if needed, so the `say` right after it plays while the
 programmer is looking at it. The next action at the cursor (`move`, `select`,
-`type`, `type_fast`, `delete`) brings the view back to the cursor; `say` and
-`run` don't. If the pointed code was in another file or far from the cursor,
-that return pauses like a far move before the action.
+`type`, `type_fast`, `delete`) brings the view back to the cursor. The actions
+`say`, `save` and `run` leave the focus alone. If the pointed code was in
+another file or far from the cursor, that return pauses like a far move
+before the action.
 
 During the programmer's turn, the view never switches; the narration panel shows
 a clickable reference instead.
+
+### `save`
+
+Use `{"save": true}` when the programmer asks to save the active file. On
+the agent's turn, playback captures the active VS Code text document at the
+start of this action. It must be a file in the workspace. A tab switch before
+playback can change the target. A switch during the save cannot redirect it.
+The action accepts no path and does not move the agent cursor, name a file
+for subsequent edits, or save other dirty tabs. Rehearsal never writes.
+
+An already clean file succeeds immediately. A dirty file goes through the
+editor's normal save operation, including format-on-save. A missing or
+ineligible editor, a conflict or another save failure produces `save_failed`
+and stops the batch. Pair never forces an overwrite. If a dirty file was
+deleted from disk, restore it or use Save As in VS Code first. To run a
+command only after saving, submit both actions in order in the same batch.
+
+```json
+{"actions": [{"save": true}, {"run": "npm test"}]}
+```
+
+Editor-relay wire version 10 adds this action. The relay and editor must use
+the same wire version, including when reporting unplayed actions.
 
 ### `run`
 

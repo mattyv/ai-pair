@@ -293,7 +293,9 @@ export class Player {
     }
     const unsaved = await this.save(playing);
     // A `save_failed` error already names them.
-    if (unsaved.length > 0 && result.error?.kind !== 'save_failed') result.unsaved = unsaved;
+    if (unsaved.length > 0 && (result.error?.kind !== 'save_failed' || (playing.failed !== undefined && 'save' in playing.failed.action))) {
+      result.unsaved = unsaved;
+    }
     return { result, sightings: playing.sightings, editedFiles: [...playing.editedFiles], failed: playing.failed };
   }
 
@@ -458,7 +460,7 @@ export class Player {
 
     // An action at the cursor brings the view back to it from the code last pointed at. A far jump
     // back gets a far move's pause, before anything happens there; one to another file has its own.
-    const cursorAction = !('say' in action) && !('point' in action) && !('run' in action);
+    const cursorAction = !('say' in action) && !('point' in action) && !('run' in action) && !('save' in action);
     const lookingBack = cursorAction && scene.focus === 'point';
     const farBack = lookingBack && scene.pointFar;
     if (lookingBack) {
@@ -655,9 +657,21 @@ export class Player {
       return ok;
     }
 
+    if ('save' in action) return this.saveActiveFile(playing);
+
     if ('run' in action) return this.runCommand(action, playing);
 
     return fail('invalid_action', `Unknown action: ${JSON.stringify(action)}`);
+  }
+
+  /** Saves the active file without changing the scene or the batch's edit tracking. */
+  private async saveActiveFile(playing: Playing): Promise<Outcome> {
+    // specs/SaveActive.tla, Save: the port captures the active file when playback reaches this action.
+    const result = await this.stage.editor.saveActiveFile();
+    if (result.saved) return ok;
+    if (result.file === undefined) return fail('save_failed', 'There is no active eligible workspace file to save.');
+    playing.touched.delete(result.file);
+    return fail('save_failed', `Could not save ${this.displayPath(result.file)}. Resolve the problem in the editor and try again.`);
   }
 
   private async runCommand(action: { run: string; wait?: number }, playing: Playing): Promise<Outcome> {
