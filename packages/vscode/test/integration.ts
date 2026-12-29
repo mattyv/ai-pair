@@ -45,6 +45,7 @@ import { facepalmPaths } from './integration_facepalm_paths';
 import { playerGapPaths } from './integration_player_gap_paths';
 import { runLegacySpeechPaths } from './integration_legacy_speech_paths';
 import { installTerminalCleanup } from './integration_terminal_cleanup';
+import { terminalReusePaths } from './integration_terminal_reuse';
 import { playerFaults } from './integration_player_faults';
 import { exerciseStartup } from './integration_startup_paths';
 import { modelStatusPaths } from './integration_model_status';
@@ -280,6 +281,7 @@ export async function run(): Promise<void> {
   const folder = vscode.workspace.workspaceFolders?.[0];
   assert.ok(folder, 'no workspace folder is open');
   const root = folder.uri.fsPath;
+  await terminalReusePaths(api, root);
   await pausedScrollPaths(api, root);
   await viewportEndPaths(api, root);
   function file(name: string): string {

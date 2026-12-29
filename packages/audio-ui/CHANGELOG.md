@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.64.0
+
+- Released with AI Pair 0.64.0, including visible terminal reuse.
+
 ## 0.63.2
 
 - Released with AI Pair 0.63.2, including Worker tab activity.

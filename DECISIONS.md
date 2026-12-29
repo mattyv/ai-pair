@@ -1516,6 +1516,20 @@ later pause acknowledgement when a timeout already reported meaningful work;
 an undo after such a report is itself a reportable reversal. Keep generation
 checks when restoring canceled reports and consider all edited files.
 
+## Reuse of visible command terminals (#174)
+
+Keep successive commands in one scrollback when possible. Automatic display
+and manual reveal protect the terminal from cleanup while leaving it eligible
+for reuse. PairTerminals still requires an idle shell in the requested
+directory with no pending run or observed foreign execution. Only the latest
+Pair run can reveal the terminal. Shell state can persist between commands.
+
+Once VS Code reports a different execution, permanently retire that terminal
+from selection. If this happens during preparation, stop before submission.
+The start event cannot identify partially typed input or activity that VS Code
+has yet to report. Without shell integration Pair cannot track completion and
+leaves the terminal visible and unavailable for reuse.
+
 ## Command status and multi-line completion tracking
 
 Keep physical execution identity, terminal reuse and bounded output in

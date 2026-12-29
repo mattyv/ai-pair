@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.64.0
+
+-   Reuse idle AI Pair terminals in the same directory after automatic display
+    or manual reveal. Pair stops reusing a terminal when VS Code reports a
+    command from you or another extension.
+
 ## 0.63.2
 
 - Show worker activity separately from forwarded messages in the Worker tab.

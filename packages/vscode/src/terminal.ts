@@ -21,6 +21,7 @@ interface Owned {
   busy: boolean;
   inFlight: boolean;
   exposed: boolean;
+  foreign: boolean;
   runId: number;
   execution?: vscode.TerminalShellExecution;
 }
@@ -171,7 +172,10 @@ export class PairTerminals implements vscode.Disposable {
       // specs/TerminalReuse.tla, ForeignStart: another extension can access a hidden terminal.
       vscode.window.onDidStartTerminalShellExecution((event) => {
         const owned = this.owned.find((item) => item.terminal === event.terminal);
-        if (owned && event.execution !== owned.execution) owned.exposed = true;
+        if (owned && event.execution !== owned.execution) {
+          owned.exposed = true;
+          owned.foreign = true;
+        }
       }),
       // specs/Terminals.tla, `CloseTerminal`: a terminal the programmer closes is forgotten.
       vscode.window.onDidCloseTerminal((t) => {
@@ -198,8 +202,8 @@ export class PairTerminals implements vscode.Disposable {
 
       const integration = await shellIntegration(terminal, options.signal);
       this.diagnostic({ kind: 'command', id: options.id, phase: 'integration', available: integration !== undefined });
-      // specs/Terminals.tla: `AbortBeforeStart`, or `SkipAborted` when the signal fired before the run.
-      if (options.signal.aborted) {
+      // specs/Terminals.tla: `AbortBeforeStart` or `SkipAborted`; specs/TerminalReuse.tla, Submit.
+      if (options.signal.aborted || owned.foreign) {
         this.diagnostic({ kind: 'command', id: options.id, phase: 'abort' });
         owned.busy = false;
         return { output: '', notStarted: true };
@@ -214,9 +218,10 @@ export class PairTerminals implements vscode.Disposable {
       }
 
       // specs/ShellIdentity.tla: wait for unknown identity on special input; never guess a shell.
+      // specs/TerminalReuse.tla, Submit: check again after the wait.
       const closedBeforeStart =
         needsShellIdentity(command) && terminal.state.shell === undefined ? await shellIdentity(terminal, options.signal) : false;
-      if (options.signal.aborted) {
+      if (options.signal.aborted || owned.foreign) {
         this.diagnostic({ kind: 'command', id: options.id, phase: 'abort' });
         owned.busy = false;
         return { output: '', notStarted: true };
@@ -319,11 +324,18 @@ export class PairTerminals implements vscode.Disposable {
     }
   }
 
-  // specs/Terminals.tla, Acquire; specs/TerminalReuse.tla, Attempt: only reuse an eligible shell.
+  // specs/Terminals.tla, Acquire; specs/TerminalReuse.tla, Select: only reuse an eligible shell.
   private acquire(cwd: string, id: number): Owned {
     const idle = this.owned.find((o) => {
       const at = o.terminal.shellIntegration?.cwd?.fsPath ?? o.cwd;
-      return !o.busy && !o.inFlight && !o.exposed && o.terminal.exitStatus === undefined && samePath(path.resolve(at), path.resolve(cwd));
+      return (
+        !o.busy &&
+        !o.inFlight &&
+        !o.foreign &&
+        (!o.exposed || o.terminal.shellIntegration !== undefined) &&
+        o.terminal.exitStatus === undefined &&
+        samePath(path.resolve(at), path.resolve(cwd))
+      );
     });
     if (idle) {
       idle.runId = id;
@@ -335,7 +347,7 @@ export class PairTerminals implements vscode.Disposable {
       iconPath: new vscode.ThemeIcon('comment-discussion'),
       hideFromUser: true,
     });
-    const owned: Owned = { terminal, cwd, busy: false, inFlight: false, exposed: false, runId: id };
+    const owned: Owned = { terminal, cwd, busy: false, inFlight: false, exposed: false, foreign: false, runId: id };
     this.owned.push(owned);
     return owned;
   }

@@ -4,7 +4,8 @@ Command reports distinguish approval from waiting for completion, and retain
 commands left in the background after the wait limit. A later observed finish
 reports the original run ID, exit status and bounded output tail. A timeout
 means completion was not observed; it does not prove the command is still
-alive or succeeded. **Show terminal** opens that run's owned terminal.
+alive or succeeded. **Show terminal** opens the terminal while that run is
+still its most recent command from Pair.
 
 For Bash, Pair encodes multi-line commands and commands that start with a
 parenthesized subshell as a single line. This lets VS Code associate the
@@ -328,8 +329,8 @@ picked; one click tells Facepalm how it actually went, which tunes its later
 reads, and the panel replies "Thanks — Facepalm will learn from this." No
 technical detail, such as the reading's ID, appears anywhere in the panel.
 
-For Remote SSH, install AI Pair 0.63.2 on the remote host and AI Pair Local
-Audio 0.63.2 on your local machine. Install Facepalm only on the local machine,
+For Remote SSH, install AI Pair 0.64.0 on the remote host and AI Pair Local
+Audio 0.64.0 on your local machine. Install Facepalm only on the local machine,
 and run the approval command there. Local Audio carries Facepalm feedback and
 settings over Pair's existing companion connection, including when speech is
 disabled or uses a cloud provider. Camera frames and the approval token stay
@@ -535,9 +536,13 @@ background worker**, **Worker activity in Pair**, **Code display**, and
 **Speech context and delivery cues**. Moving keyboard focus to the control
 also shows its explanation.
 
-Commands use quiet terminals by default; **Show terminal** reveals one. If shell
-integration is unavailable, the terminal opens so you can see the command.
-Hidden terminals are not restored when the workspace is reopened.
+Commands start in hidden terminals by default. **Show terminal** reveals one.
+Pair reuses an idle terminal in the same directory even after you reveal it
+or turn on automatic display. This keeps successive commands in one scrollback.
+If VS Code reports a command from you or another extension, Pair leaves that
+terminal to you. Use a separate terminal for typing while Pair works, since
+Pair cannot detect unfinished input. Without shell integration, each command
+opens its own terminal. Hidden terminals are lost when the workspace reopens.
 
 The Pair panel's **Settings** button lets you choose the chat order. The default
 shows the newest messages at the top; choose **Oldest first** to put new messages
