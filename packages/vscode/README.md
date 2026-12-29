@@ -1,7 +1,7 @@
 # AI Pair
 
-With Remote SSH, install AI Pair 0.63.2 on the remote host and AI Pair Local
-Audio 0.63.2 locally. Install and turn on Facepalm on the local machine, then
+With Remote SSH, install AI Pair 0.64.0 on the remote host and AI Pair Local
+Audio 0.64.0 locally. Install and turn on Facepalm on the local machine, then
 run `facepalm-daemon approve ai-pair` there. Pair Settings shows the local
 Facepalm status and opens its local settings. This works with speech disabled,
 cloud speech, or local speech. Camera frames and approval tokens stay local;
@@ -16,7 +16,10 @@ Command reports distinguish approval from waiting for completion, and retain
 commands left in the background after the wait limit. A later observed finish
 reports the original run ID, exit status and bounded output tail. A timeout
 means completion was not observed; it does not prove the command is still
-alive or succeeded. **Show terminal** opens that run's owned terminal.
+alive or succeeded. **Show terminal** works for the latest Pair run in a
+terminal. Pair reuses idle terminals in the same directory even when visible.
+Once VS Code reports a command from you or another extension, Pair leaves
+that terminal to you. Use another terminal for unfinished input.
 
 For terminals identified as Bash, multi-line commands use a one-line encoded
 submission to avoid a reproduced VS Code shell-integration failure with

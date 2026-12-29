@@ -485,7 +485,7 @@ describe('run', () => {
     await outcome;
   });
 
-  it('protects a terminal if another execution starts, while recognizing its own execution', async () => {
+  it('ForeignProtected: protects a terminal if another execution starts, while recognizing its own execution', async () => {
     const terminals = new PairTerminals(() => false);
     const first = runIn(terminals, 'one');
     await vi.advanceTimersByTimeAsync(0);
@@ -506,6 +506,9 @@ describe('run', () => {
     void runIn(terminals, 'three');
     await vi.advanceTimersByTimeAsync(0);
     expect(fakes.terminals).toHaveLength(2);
+    owned.exitStatus = { code: 0 };
+    terminals.cleanupIdle();
+    expect(owned.dispose).not.toHaveBeenCalled();
   });
 
   it('pending output drain prevents reuse', async () => {
@@ -533,7 +536,67 @@ describe('run', () => {
     await run;
     void runIn(terminals, 'next');
     await vi.advanceTimersByTimeAsync(0);
+    expect(fakes.terminals).toHaveLength(1);
+  });
+
+  it('EligibleReused: reuses a manually revealed terminal after its tracked command ends', async () => {
+    const terminals = new PairTerminals(() => false);
+    const first = runIn(terminals, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(terminals.showTerminal(1)).toBe(true);
+    fire('end', { execution: lastExecution(), exitCode: 0 });
+    await vi.advanceTimersByTimeAsync(DRAIN_MS);
+    await first;
+    const second = terminals.run('two', { id: 2, cwd: '/p', waitMs: WAIT_MS, signal: new AbortController().signal });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fakes.terminals).toHaveLength(1);
+    expect(terminals.showTerminal(1)).toBe(false);
+    expect(terminals.showTerminal(2)).toBe(true);
+    fire('end', { execution: lastExecution(), exitCode: 0 });
+    await vi.advanceTimersByTimeAsync(DRAIN_MS);
+    await second;
+  });
+
+  it('does not reuse a visible terminal that has lost shell integration', async () => {
+    const terminals = new PairTerminals(() => false);
+    const first = runIn(terminals, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    const visible = lastTerminal();
+    terminals.showTerminal(1);
+    fire('end', { execution: lastExecution(), exitCode: 0 });
+    await vi.advanceTimersByTimeAsync(DRAIN_MS);
+    await first;
+    visible.shellIntegration = undefined;
+    void runIn(terminals, 'two');
+    await vi.advanceTimersByTimeAsync(0);
     expect(fakes.terminals).toHaveLength(2);
+    expect(visible.sendText).not.toHaveBeenCalled();
+  });
+
+  it('does not submit when a foreign execution starts while integration is pending', async () => {
+    fakes.integrated = false;
+    const terminals = new PairTerminals(() => false);
+    const outcome = runIn(terminals, 'one');
+    const terminal = lastTerminal();
+    fire('start', { terminal, execution: new fakes.FakeExecution() });
+    fire('integration', { terminal, shellIntegration: terminal.integration() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await outcome).toEqual({ output: '', notStarted: true });
+    expect(terminal.executions).toHaveLength(0);
+  });
+
+  it('does not submit when a foreign execution starts while shell identity is pending', async () => {
+    const terminals = new PairTerminals(() => false);
+    const outcome = runIn(terminals, 'one\ntwo');
+    const terminal = lastTerminal();
+    terminal.state.shell = undefined;
+    await vi.advanceTimersByTimeAsync(0);
+    fire('start', { terminal, execution: new fakes.FakeExecution() });
+    terminal.state.shell = 'bash';
+    fire('state', terminal);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await outcome).toEqual({ output: '', notStarted: true });
+    expect(terminal.executions).toHaveLength(0);
   });
 
   it('ShowExact: invalidates the old command ID when a hidden terminal is reused', async () => {

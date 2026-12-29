@@ -172,7 +172,7 @@ inside `<< >>` and `{ }`), so the specs are not run through it.
 | `Terminals.cfg` | `NumTerminals = 2` terminals, `MaxRuns = 3`, 2 directories | holds | 3,361 |
 | `QuietTerminals.cfg` | quiet default, fallback and guarded cleanup | holds | 9 |
 | `QuietTerminals_Visible.cfg` | automatic show, fallback and guarded cleanup | holds | 11 |
-| `TerminalReuse.cfg` | shell state, exposure, pending drain and foreign starts | holds | 48 |
+| `TerminalReuse.cfg` | shell state, exposure, pending drain, directory and foreign starts through submission | holds | 146 |
 | `Turns.cfg` | batches of up to 2 actions, `MaxTurns = 2` turn changes | holds | 1,419 |
 | `Reload.cfg` | `NumLines = 5` lines, any of them changed on disk, a selection at a line's start or not | holds | 320 |
 | `Rehearsal.cfg` | full configured bounds | not completed for this change | |
@@ -2108,30 +2108,39 @@ for quiet and 11 for automatic show.
 
 ### `TerminalReuse`: protected reuse
 
-This separate model enumerates shell state, exposure and pending output drain,
-and a foreign shell-start event. It abstracts path and terminal-ID matching,
-which the existing `Terminals` model and terminal tests cover. TLC checked 48
-states. An unobserved background descendant is not modeled as detectable; live
-shells are retained on cleanup even after a foreground command ends.
-The native `foreignTerminalExecution` fixture first observes the initial Pair
-execution's actual start and end and verifies its successful run report before
-starting a foreign execution. This strengthens the test precondition; it does
-not change the modeled behavior or establish the cause of issue #53.
+This model enumerates one owned terminal and one request across four shell
+states (idle, busy, untracked, exited), exposure, pending drain and directory
+match. Idle means tracked; a fallback without shell integration is untracked.
+Selection and submission are separate actions, so a foreign start may occur
+before selection or between selection and submission. A foreign start marks
+both the reuse protection and exposure; automatic display or manual reveal
+alone need not prevent reuse. `QuietTerminals` separately checks that exposed
+or live terminals are not cleaned up. The model does not detect unobserved
+background descendants or model events after submission, terminal IDs, or the
+platform's event-delivery ordering. Those require implementation tests.
+
+With all guards enabled, TLC checked 193 generated / 146 distinct states and
+all three actions; weak fairness of selection and submission establishes
+`AttemptCompletes`. Both `QuietTerminals` configurations also passed (9 quiet,
+11 automatically visible distinct states). Each mutation below was checked on
+a temporary copy with the other guards enabled:
 
 | Mutation | Breaks |
 |---|---|
-| ignore exposure | `ProtectedNotReused` |
-| ignore pending output drain | `ProtectedNotReused` |
+| ignore pending drain | `ProtectedNotReused` |
 | fail to protect a foreign start | `ForeignProtected` |
+| omit the foreign recheck at submission | `ProtectedNotReused` |
+| ignore directory match | `ProtectedNotReused` |
+| allow untracked or busy shells | `ProtectedNotReused` |
 | skip eligible reuse | `EligibleReused` |
-| make an attempt a no-op | `AttemptCompletes` |
+| make selection a no-op | `AttemptCompletes` |
 
-| Property | Test |
+| Property | Implementation coverage |
 |---|---|
 | `TypeOK` | TypeScript checks these types |
-| `ProtectedNotReused` | `terminal.test.ts`: NoReuseWhileBusy; protects a terminal if another execution starts; pending output drain prevents reuse |
-| `EligibleReused` | `terminal.test.ts`: ShowExact: invalidates the old command ID when a hidden terminal is reused |
-| `ForeignProtected` | `terminal.test.ts`: protects a terminal if another execution starts, while recognizing its own execution |
+| `ProtectedNotReused` | `terminal.test.ts` covers NoReuseWhileBusy, RunReturns, SendText, pending output drain, FreedAfterEnd, Exit, lost integration and foreign starts while integration or shell identity is pending |
+| `EligibleReused` | `terminal.test.ts` covers StartRespectsPreference and EligibleReused. `integration_terminal_reuse.ts` checks both display modes in VS Code |
+| `ForeignProtected` | `terminal.test.ts` checks cleanup and future reuse in ForeignProtected. `integration_terminal_reuse.ts` runs a foreign command to completion before the next Pair command |
 | `AttemptCompletes` | `terminal.test.ts`: RunReturns, ExecuteCommand, End |
 
 ### Pure functions: `LineIdentity`, `Places`, `Typing`, `ActionValidation`

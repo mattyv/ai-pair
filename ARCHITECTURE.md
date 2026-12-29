@@ -130,10 +130,11 @@ worker's responses separate from earlier output.
     and matching each change VS Code reports by offset, deleted length, and
     text. An unmatched editor change is classified conservatively; this does
     not establish that a person made it.
--   **Command terminals** are owned by the VS Code adapter. Eligible idle Pair
-    terminals can be reused; explicit reveal uses the command ID and reports
-    unavailable if its terminal has closed or been reused. Automatic visibility
-    is an independent persisted preference.
+-   **Command terminals** belong to the VS Code adapter. PairTerminals reuses
+    idle, tracked shells in the requested directory even after reveal. Showing
+    a terminal protects it from cleanup. An observed execution from another
+    source permanently excludes it from reuse. Reveal uses the latest Pair
+    command ID and reports unavailable after closure or reassignment.
 -   **Code playback** groups the existing atomic edits in the core. For line
     and block modes, the editor adapter highlights each group while the panel
     supplies the existing reading countdown control.

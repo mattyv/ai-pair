@@ -134,7 +134,9 @@ the code must be said before or as the code appears.
 -   Never go silent for long. A batch with only a `say` is fine.
 -   **Terminal commands:** use `run` for the ones the programmer should see
     (tests, builds, starting the app). The Pair panel shows the command; the
-    programmer can reveal its terminal. Say what you're running and why, make the
+    programmer can reveal its terminal. Pair may reuse a shell, so account for
+    persistent shell state without assuming the next run gets the same shell.
+    Say what you're running and why, make the
     `run` the last action of its batch, and once its report is back, say what
     came out ("tests pass", "two failures, both in the parser"). If they decline
     a command, don't run it in the background instead.
