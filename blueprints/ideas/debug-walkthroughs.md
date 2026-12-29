@@ -6,7 +6,7 @@ Start with JavaScript and source-mapped TypeScript in VS Code. This is a
 
 ## What the programmer experiences
 
-Ask “Why does this login fail?” and pause at the lookup in VS Code. AI Pair
+Ask "Why does this login fail?" and pause at the lookup in VS Code. AI Pair
 points at the call and asks whether to step over it. After you step, it points
 at the guard and explains what the debugger confirmed.
 
@@ -21,8 +21,8 @@ has yet to execute.
 
 Claude Fable 5.2 reviewed the proposal summary. Its main recommendation was
 to build Explain first because Guide needs the same reliable view of each
-stop before it can safely control execution. Budget roughly 1–2 engineering
-weeks for Explain and 3–4 weeks total through Guide. Revisit those estimates
+stop before it can safely control execution. Budget roughly 1-2 engineering
+weeks for Explain and 3-4 weeks total through Guide. Revisit those estimates
 after a real VS Code integration run on macOS and Linux. Source maps, child
 sessions and repeatable CI runs carry the most uncertainty.
 
