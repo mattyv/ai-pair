@@ -182,8 +182,9 @@ Behavior:
     the current message, with **Run**, **Allow for session** (the same command
     won't ask again until the session ends) and **Skip** (unless
     `aiPair.confirmCommands` is off), with the cursor in its read state and the
-    status *Needs you*. The command then runs in an *AI Pair* terminal, revealed
-    without taking focus, and the history records its exit code.
+    status *Needs you*. The command runs in an *AI Pair* terminal and the
+    history records its exit code. Revealing a terminal preserves focus.
+    Later commands can reuse it while it remains idle in the same directory.
 -   **Space pauses and resumes** while the panel has focus, except in the reply
     box. It never presses the focused button (after a click, that could be End);
     Enter still does.
