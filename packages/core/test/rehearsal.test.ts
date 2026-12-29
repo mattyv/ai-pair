@@ -112,6 +112,9 @@ describe('rehearse', () => {
     expect(scene.cursor).not.toBe(from.scene.cursor);
     expect(scene.selection).not.toBe(from.scene.selection);
     expect(scene.point).not.toBe(from.scene.point);
+    expect(await stage.editor.saveActiveFile()).toEqual({ saved: true });
+    // oxlint-disable-next-line typescript/unbound-method
+    expect(editor.saveActiveFile).not.toHaveBeenCalled();
     expect(stage.pacing).toBe(fakes.instant);
     expect(stage.config()).toBe(defaultConfig);
     expect([stage.speed(), stage.readingSpeed()]).toEqual([1, 1]);

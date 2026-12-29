@@ -674,7 +674,7 @@
         "nodes": [
           {
             "id": "call",
-            "label": "Agent calls a tool (start, step, listen, end, read, calibrate)",
+            "label": "Agent calls a Pair tool",
             "step": 1,
             "files": ["packages/relay/src/server.ts", "packages/relay/src/tools.ts"],
             "group": "relay",
@@ -1008,7 +1008,7 @@
       "type": "flow",
       "origin": "llm",
       "generation": {
-        "focus": "Action Batch Playback \u2014 A batch of actions (say, move, select, type, delete, point, run) is validated, rehearsed in memory, queued, and played by the Player at human pace with line identity tracking, programmer interrupts and outside edits, and a BatchResult for each batch."
+        "focus": "Action Batch Playback \u2014 A batch of actions (say, move, select, type, type_fast, newline, delete, point, save, run) is validated, rehearsed in memory, queued, and played by the Player at human pace with line identity tracking, programmer interrupts and outside edits, and a BatchResult for each batch."
       },
       "doc": {
         "type": "flow",
@@ -3531,6 +3531,7 @@
             "y": 954,
             "members": [
               "+ EditorPort.edit(file, offset, deleteLength, text, options): Promise<void>",
+              "+ EditorPort.saveActiveFile(): Promise<ActiveFileSave>",
               "+ EditorPort.runCommand(command, options): Promise<CommandOutcome>",
               "+ PanelPort.post(event): void",
               "+ NarrationPort.speak(text, delivery?): Promise<void>",
@@ -4060,7 +4061,7 @@
             "x": 1421.75,
             "y": 537,
             "members": [
-              "say|move|select|type|type_fast|newline|delete|point|run",
+              "say|move|select|type|type_fast|newline|delete|point|save|run",
               "speak: bool",
               "speech_mode: wait|continue",
               "speech_delivery: SpeechDelivery"

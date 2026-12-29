@@ -1156,6 +1156,71 @@ describe('looking back at the cursor', () => {
   });
 });
 
+describe('saving the active file', () => {
+  it('SaveActive: saves without changing the cursor, point, or focus', async () => {
+    const h = harness({ scene: { cursor: { file: A, offset: 3 }, point: { file: B, start: 0, end: 1 }, focus: 'point', pointFar: true } });
+    h.editor.saveActiveFile.mockResolvedValue({ saved: true });
+    const before = structuredClone(h.scene);
+    const { result } = await played(h, [{ save: true }]);
+    expect(result.status).toBe('completed');
+    expect(h.editor.saveActiveFile).toHaveBeenCalledOnce();
+    expect(h.scene).toEqual(before);
+    expect(h.editor.show).not.toHaveBeenCalled();
+    expect(h.editor.save).not.toHaveBeenCalled();
+  });
+
+  it('SaveFails: stops before a command and does not retry the failed file', async () => {
+    const h = harness({ files: { 'a.ts': '' }, scene: { cursor: { file: A, offset: 0 } } });
+    h.editor.saveActiveFile.mockResolvedValue({ saved: false, file: A });
+    const actions: Action[] = [moveTo(1), { type: `x${CURSOR_MARKER}` }, { save: true }, { run: 'test' }];
+    vi.mocked(resolveSpot).mockReturnValue({ ok: true, range: { start: 0, end: 0 } });
+    const { result } = await played(h, actions);
+    expect(result.error?.kind).toBe('save_failed');
+    expect(result.unplayed).toEqual(actions.slice(2));
+    expect(h.editor.save).not.toHaveBeenCalled();
+    expect(h.editor.runCommand).not.toHaveBeenCalled();
+  });
+
+  it('SaveFails: still saves other edited files and reports their failures', async () => {
+    const h = harness({ files: { 'a.ts': '' }, scene: { cursor: { file: A, offset: 0 } } });
+    h.editor.saveActiveFile.mockResolvedValue({ saved: false, file: B });
+    h.editor.save.mockRejectedValue(new Error('read-only'));
+    vi.mocked(resolveSpot).mockReturnValue({ ok: true, range: { start: 0, end: 0 } });
+    const { result } = await played(h, [moveTo(1), { type: `x${CURSOR_MARKER}` }, { save: true }]);
+    expect(h.editor.save).toHaveBeenCalledWith(A);
+    expect(result.unsaved).toEqual([{ file: 'a.ts', error: 'read-only' }]);
+    expect(result.error?.message).toContain('b.ts');
+  });
+
+  it('SaveFails: reports no eligible active file', async () => {
+    const h = harness();
+    h.editor.saveActiveFile.mockResolvedValue({ saved: false });
+    expect((await played(h, [{ save: true }])).result.error?.kind).toBe('save_failed');
+  });
+
+  it('SaveTurn: refuses to save during the programmer turn', async () => {
+    const h = harness({ scene: { turn: 'programmer' } });
+    expect((await played(h, [{ save: true }])).result.error?.kind).toBe('not_your_turn');
+    expect(h.editor.saveActiveFile).not.toHaveBeenCalled();
+  });
+
+  it('SavePending: waits for a pending save before stopping interrupted work', async () => {
+    const h = harness();
+    const pending = Promise.withResolvers<{ saved: true }>();
+    h.editor.saveActiveFile.mockReturnValue(pending.promise);
+    const playback = played(h, [{ save: true }, { run: 'test' }]);
+    await vi.waitFor(() => {
+      expect(h.editor.saveActiveFile).toHaveBeenCalledOnce();
+    });
+    h.pacing.interrupt();
+    pending.resolve({ saved: true });
+    const { result } = await playback;
+    expect(result.status).toBe('interrupted');
+    expect(result.unplayed).toEqual([{ run: 'test' }]);
+    expect(h.editor.runCommand).not.toHaveBeenCalled();
+  });
+});
+
 describe('run', () => {
   it('SaveAndRun: saves the batch first, runs in the root, waits as long as asked within the most, and reports the run', async () => {
     const h = harness({ files: { 'a.ts': 'x' }, scene: { root: '/work', cursor: { file: A, offset: 1 } } });

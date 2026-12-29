@@ -1341,6 +1341,62 @@ describe('who made a change', () => {
     await expect(editor.save(FILE)).rejects.toThrow("the editor didn't save it; the file on disk may have changed");
   });
 
+  it('saves only the active workspace document and accepts a clean document', async () => {
+    const active = new fakes.FakeDocument(FILE, 'programmer edit');
+    const other = new fakes.FakeDocument(OTHER, 'other edit');
+    active.isDirty = true;
+    other.isDirty = true;
+    fakes.documents.push(active, other);
+    fakes.onDisk.add(FILE);
+    fakes.active = new fakes.FakeEditor(active);
+    const { editor } = made();
+    expect(await editor.saveActiveFile()).toEqual({ saved: true });
+    expect(active.save).toHaveBeenCalledOnce();
+    expect(other.save).not.toHaveBeenCalled();
+    active.isDirty = false;
+    expect(await editor.saveActiveFile()).toEqual({ saved: true });
+    expect(active.save).toHaveBeenCalledOnce();
+  });
+
+  it('rejects missing, untitled, and outside active documents', async () => {
+    const { editor } = made();
+    expect(await editor.saveActiveFile()).toEqual({ saved: false });
+    for (const doc of [new fakes.FakeDocument('Untitled-1', '', 'untitled'), new fakes.FakeDocument(OUTSIDE)]) {
+      fakes.active = new fakes.FakeEditor(doc);
+      expect(await editor.saveActiveFile()).toEqual({ saved: false });
+      expect(doc.save).not.toHaveBeenCalled();
+    }
+  });
+
+  it('reports a failed save and retains the captured document when focus changes', async () => {
+    const active = new fakes.FakeDocument(FILE, 'edit');
+    const other = new fakes.FakeDocument(OTHER, 'other');
+    active.isDirty = true;
+    other.isDirty = true;
+    fakes.documents.push(active, other);
+    fakes.active = new fakes.FakeEditor(active);
+    const stat = Promise.withResolvers<object>();
+    fakes.stat.mockReturnValueOnce(stat.promise);
+    active.save.mockResolvedValue(false);
+    const { editor } = made();
+    const saving = editor.saveActiveFile();
+    fakes.active = new fakes.FakeEditor(other);
+    stat.resolve({});
+    expect(await saving).toEqual({ saved: false, file: FILE });
+    expect(active.save).toHaveBeenCalledOnce();
+    expect(other.save).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed save when the preliminary stat fails', async () => {
+    const doc = new fakes.FakeDocument(FILE, 'edit');
+    doc.isDirty = true;
+    fakes.documents.push(doc);
+    fakes.active = new fakes.FakeEditor(doc);
+    const { editor } = made();
+    expect(await editor.saveActiveFile()).toEqual({ saved: false, file: FILE });
+    expect(doc.save).not.toHaveBeenCalled();
+  });
+
   it("ignores other schemes, no changes, files outside the workspace, and a document it hasn't opened until it has", () => {
     const untitled = new fakes.FakeDocument('Untitled-1', 'a', 'untitled');
     const outside = new fakes.FakeDocument(OUTSIDE, 'a');

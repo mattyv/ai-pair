@@ -21,7 +21,7 @@ only to a compatible provider. Delivery
 cues travel with narration across the validated local audio boundary.
 
 The source is `.archi/ai-pair.json`. To regenerate the page with
-Archi-Techture 1.5.1, set `ARCHI_TO_HTML` to its `out/tools/archi-to-html.js`
+Archi-Techture 1.5.2, set `ARCHI_TO_HTML` to its `out/tools/archi-to-html.js`
 path, then run:
 
 ```bash
@@ -130,6 +130,10 @@ worker's responses separate from earlier output.
     and matching each change VS Code reports by offset, deleted length, and
     text. An unmatched editor change is classified conservatively; this does
     not establish that a person made it.
+-   **Explicit saves** use the editor port. At playback, the adapter captures
+    the active workspace document once and uses the same save pipeline as
+    automatic saves. The in-memory rehearsal performs no write. The player
+    stops the batch on failure before a later command can run.
 -   **Command terminals** belong to the VS Code adapter. PairTerminals reuses
     idle, tracked shells in the requested directory even after reveal. Showing
     a terminal protects it from cleanup. An observed execution from another

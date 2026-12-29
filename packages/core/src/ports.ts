@@ -154,6 +154,9 @@ export interface DiagnosticCheck {
   warnings: string[];
 }
 
+/** Outcome of saving the active eligible workspace file. */
+export type ActiveFileSave = { saved: true } | { saved: false; file?: string };
+
 /** Files are absolute paths; offsets are into the document text. */
 export interface EditorPort {
   /** Returns the active programmer caret in an eligible file, using one-based coordinates. */
@@ -176,6 +179,8 @@ export interface EditorPort {
   show(file: string): Promise<void>;
   edit(file: string, offset: number, deleteLength: number, text: string, options: EditOptions): Promise<void>;
   save(file: string): Promise<void>;
+  /** Saves the active eligible workspace file, identifying it on failure. */
+  saveActiveFile(): Promise<ActiveFileSave>;
   renderCursor(cursor: CursorView | undefined, state: AgentState, focus: Focus): void;
   renderPoint(point?: { file: string; start: number; end: number }): void;
   /** Highlights a newly inserted code group while it is read. */

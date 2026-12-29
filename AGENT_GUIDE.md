@@ -132,6 +132,12 @@ the code must be said before or as the code appears.
 -   Before background work that takes more than a moment, say what you're doing:
     "Let me look at how sessions are handled."
 -   Never go silent for long. A batch with only a `say` is fine.
+-   **Saving the active file.** When the programmer asks to save their edits,
+    use `{"save": true}` on your turn. It saves the workspace file active
+    when the action plays, even if you never edited it. Leave the desired
+    tab active. For "save and test", put `save` immediately before `run` in
+    the same batch. If saving fails, stop and let the programmer resolve
+    the issue in the editor. Never force an overwrite.
 -   **Terminal commands:** use `run` for the ones the programmer should see
     (tests, builds, starting the app). The Pair panel shows the command; the
     programmer can reveal its terminal. Pair may reuse a shell, so account for

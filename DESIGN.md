@@ -376,6 +376,11 @@ During the agent's turn:
 Files edited through the protocol are saved when a batch ends, and before a
 command the batch runs, so the command sees them.
 
+When you ask Pair to save your own edits, it saves the active workspace
+file on the agent's turn. A clean file needs no write. A conflict or an
+unavailable file stops the batch before any following command. Resolve
+conflicts in VS Code before trying again.
+
 ## Changes outside the protocol
 
 During a session, files that change on disk without going through the protocol

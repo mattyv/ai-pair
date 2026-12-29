@@ -61,25 +61,32 @@ export const SPEECH_DELIVERY_SCHEMA = z.enum(['neutral', 'curious', 'excited', '
 /** An expressive delivery cue for speech. */
 export type SpeechDelivery = z.infer<typeof SPEECH_DELIVERY_SCHEMA>;
 
-/** Other action kinds cannot take the narration modifier. */
-const NO_SPEAK = { speak: z.never().optional(), speech_mode: z.never().optional(), speech_delivery: z.never().optional() };
+/** Other action kinds cannot take a save or narration modifier. */
+const NO_SAVE_OR_SPEECH = {
+  save: z.never().optional(),
+  speak: z.never().optional(),
+  speech_mode: z.never().optional(),
+  speech_delivery: z.never().optional(),
+};
 
 /** Checks an {@link Action}. */
 export const ACTION_SCHEMA = z.union([
   z.object({
     say: z.string(),
+    save: z.never().optional(),
     speak: z.boolean().optional(),
     speech_mode: z.enum(['wait', 'continue']).optional(),
     speech_delivery: SPEECH_DELIVERY_SCHEMA.optional(),
   }),
-  z.object({ move: MOVE_TARGET_SCHEMA, ...NO_SPEAK }),
-  z.object({ select: SPAN_SCHEMA, ...NO_SPEAK }),
-  z.object({ type: z.string(), ...NO_SPEAK }),
-  z.object({ type_fast: z.string(), ...NO_SPEAK }),
-  z.object({ newline: z.object({ indent: z.string().regex(/^[\t ]+$/) }).strict(), ...NO_SPEAK }),
-  z.object({ delete: z.literal(true), ...NO_SPEAK }),
-  z.object({ point: SPAN_SCHEMA, ...NO_SPEAK }),
-  z.object({ run: z.string(), wait: z.number().optional(), ...NO_SPEAK }),
+  z.object({ move: MOVE_TARGET_SCHEMA, ...NO_SAVE_OR_SPEECH }),
+  z.object({ select: SPAN_SCHEMA, ...NO_SAVE_OR_SPEECH }),
+  z.object({ type: z.string(), ...NO_SAVE_OR_SPEECH }),
+  z.object({ type_fast: z.string(), ...NO_SAVE_OR_SPEECH }),
+  z.object({ newline: z.object({ indent: z.string().regex(/^[\t ]+$/) }).strict(), ...NO_SAVE_OR_SPEECH }),
+  z.object({ delete: z.literal(true), ...NO_SAVE_OR_SPEECH }),
+  z.object({ point: SPAN_SCHEMA, ...NO_SAVE_OR_SPEECH }),
+  z.object({ run: z.string(), wait: z.number().optional(), ...NO_SAVE_OR_SPEECH }),
+  z.strictObject({ save: z.literal(true) }),
 ]);
 
 /** Checks a {@link Turn}. */

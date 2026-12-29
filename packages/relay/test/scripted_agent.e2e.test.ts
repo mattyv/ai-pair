@@ -110,6 +110,17 @@ async function setup(seed: number, narration?: NarrationPort, workerEnabled = fa
 }
 
 describe('scripted agent flows', () => {
+  it('passes an explicit save through the real relay to the editor', async () => {
+    const h = await setup(803);
+    const client = await h.connect();
+    await h.call(client, 'start');
+    await h.call(client, 'step', { actions: [{ save: true }] });
+    const report = await h.call(client, 'step', { actions: [] });
+    expect(report).toContain('completed');
+    expect(h.editor.saveActiveFile).toHaveBeenCalledOnce();
+    await h.call(client, 'end');
+  });
+
   for (const seed of [17, 42, 99, 100, 101, 102, 103, 104]) {
     it(`delivers a batch and programmer events (seed ${seed})`, async () => {
       const h = await setup(seed);
@@ -499,6 +510,9 @@ describe('background worker composed flow', () => {
     });
     expect(step).toContain('completed');
     expect(h.editor.files.get(h.editor.resolvePath('src/a.ts'))).toBe('hello');
+    const save = await h.call(worker, 'worker_step', { ...credentials, actions: [{ save: true }] });
+    expect(save).toContain('completed');
+    expect(h.editor.saveActiveFile).toHaveBeenCalledOnce();
     expect(h.panel.says()).toContain('The worker will add a line.');
     const status = await h.call(main, 'worker_status');
     expect(status).toContain('active');

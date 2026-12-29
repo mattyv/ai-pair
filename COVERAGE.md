@@ -857,6 +857,8 @@ Last updated: css, 2026-12-14.
 | `specs/RuntimeIdentity.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/RuntimeIdentity.tla` | TLA+ | - | - | 2 of 2 actions | - | - | - |
 | `specs/RuntimeIdentity_Mismatch.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/SaveActive.cfg` | TLC config | - | - | - | - | - | - |
+| `specs/SaveActive.tla` | TLA+ | - | - | 6 of 6 actions | - | - | - |
 | `specs/Scroll.cfg` | TLC config | - | - | - | - | - | - |
 | `specs/Scroll.tla` | TLA+ | - | - | 6 of 6 actions | - | - | - |
 | `specs/ScrollPause.cfg` | TLC config | - | - | - | - | - | - |

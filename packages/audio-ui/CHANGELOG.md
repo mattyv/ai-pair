@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.65.0
+
+- Released with AI Pair 0.65.0, which adds saving the active file on request.
+
 ## 0.64.0
 
 - Released with AI Pair 0.64.0, including visible terminal reuse.

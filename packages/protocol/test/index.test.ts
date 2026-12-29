@@ -312,3 +312,10 @@ it('validates the live commentary notice identity', () => {
   expect(REPORT_SCHEMA.safeParse({ ...base, commentaryChanged: { noticeId: 0 } }).success).toBe(false);
   expect(REPORT_SCHEMA.safeParse({ ...base, commentaryChanged: { noticeId: 1.5 } }).success).toBe(false);
 });
+
+it('validates explicit save fields', () => {
+  expect(actionKinds({ save: true })).toEqual(['save']);
+  expect(fieldsProblem({ save: true })).toBeUndefined();
+  expect(fieldsProblem({ save: false })).toBeDefined();
+  expect(fieldsProblem({ save: true, file: 'a' })).toBeDefined();
+});

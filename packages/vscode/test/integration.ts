@@ -37,6 +37,7 @@ import { settingRoundTripPaths } from './integration_setting_roundtrip';
 import { replyReportPaths } from './integration_reply_report';
 import { gapPaths } from './integration_gap_paths';
 import { codePlaybackPaths } from './integration_code_playback';
+import { saveActivePaths } from './integration_save_active';
 import { workerPaths } from './integration_worker';
 import { workerCliPaths } from './integration_worker_cli';
 import { preservedPlaybackPaths } from './integration_preserved_playback';
@@ -1637,6 +1638,7 @@ export async function run(): Promise<void> {
   await workerPaths(api, root);
   await workerCliPaths(api, root, relayEnv());
   await codePlaybackPaths(api, root);
+  await saveActivePaths(api, root);
   await preservedPlaybackPaths(api, root);
   await playerGapPaths(api, root);
   await playerFaults(api, root);

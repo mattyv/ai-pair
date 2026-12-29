@@ -228,3 +228,19 @@ it('keeps a session open through natural pauses and ends only on an explicit req
   expect(TOOLS.listen.description).toContain('do not return a final conversational answer');
   expect(TOOLS.end.description).toContain('only when the programmer explicitly asks to end the Pair session');
 });
+
+it('accepts only an isolated save in both step tools', () => {
+  vi.mocked(actionKinds).mockImplementation((value) =>
+    Object.keys(value).filter((key) => (ACTION_KINDS as readonly string[]).includes(key)),
+  );
+  const worker = z.object(TOOLS.worker_step.inputSchema);
+  for (const [schema, args] of [
+    [STEP, {}],
+    [worker, { port: 1234, capability: 'secret' }],
+  ] as const) {
+    expect(schema.safeParse({ ...args, actions: [{ save: true }] }).success).toBe(true);
+    for (const action of [{ save: false }, { save: true, file: 'a' }, { save: true, run: 'x' }]) {
+      expect(schema.safeParse({ ...args, actions: [action] }).success).toBe(false);
+    }
+  }
+});
